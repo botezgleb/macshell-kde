@@ -720,7 +720,9 @@ Scope {
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
 
-            WlrLayershell.namespace: "macwidgets"
+            // KDE port: KWin types a layer surface by its namespace, and only "desktop" ones belong to the desktop: they then
+            // slide with it when desktops switch (with the wallpaper, black in between), as on macOS
+            WlrLayershell.namespace: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "macwidgets" : "desktop"
             WlrLayershell.layer: WlrLayer.Bottom
             // keyboard only while editing (Esc ends it)
             // (and on demand for typing a new reminder)

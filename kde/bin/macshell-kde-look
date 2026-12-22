@@ -132,6 +132,9 @@ apply)
     ln -sfn "$(cd "$(dirname "$0")/../kwin-tabbox/macshell_switcher" && pwd)" "$HOME/.local/share/kwin/tabbox/macshell_switcher"
     kwset TabBox LayoutName macshell_switcher   # NB: KWin caches a layout's QML until it restarts: a changed layout needs a new Id
     kwset TabBox ApplicationsMode 1
+    # desktop switch: wallpaper, widgets and icons slide with the desktop (black gap between), as on macOS
+    grep -q '^slidebg=' "$ST/kwin.saved" 2>/dev/null || echo "slidebg=$(kw Effect-slide SlideBackground)" >> "$ST/kwin.saved"
+    kwset Effect-slide SlideBackground true
     # no "highlight the selected window" while switching (macOS has none; it also faded MacShell's own switcher)
     grep -q '^tbhl=' "$ST/kwin.saved" 2>/dev/null || echo "tbhl=$(kw TabBox HighlightWindows)" >> "$ST/kwin.saved"
     kwset TabBox HighlightWindows false
@@ -209,6 +212,7 @@ PY
     kwset TabBox LayoutName "$(get tabbox)"
     kwset TabBox ApplicationsMode "$(get appmode)"
     grep -q '^tbhl=' "$ST/kwin.saved" && kwset TabBox HighlightWindows "$(get tbhl)"
+    grep -q '^slidebg=' "$ST/kwin.saved" && kwset Effect-slide SlideBackground "$(get slidebg)"
     grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
     if grep -q '^f_font=' "$ST/kwin.saved"; then
         for k in font menuFont toolBarFont smallestReadableFont fixed; do

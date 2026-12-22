@@ -548,7 +548,9 @@ Scope {
             anchors { top: true; bottom: true; left: true; right: true }
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
-            WlrLayershell.namespace: "macdesktop"
+            // KDE port: KWin types a layer surface by its namespace, and only "desktop" ones belong to the desktop: they then
+            // slide with it when desktops switch (with the wallpaper, black in between), as on macOS
+            WlrLayershell.namespace: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? "macdesktop" : "desktop"
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: ((renameSheet.open || linkSheet.open || emojiSheet.open) && !root.picking) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
