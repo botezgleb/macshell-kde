@@ -5559,14 +5559,23 @@ Scope {
                         function kdeGlassAsk() {
                             if (!root.onKde || ui.tucked || kdeShotProc.running) return;
                             if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();
-                            var list = [];
+                            // only the strip of each window the glass reads (the Dock + its refraction / blur margin), topmost first:
+                            // small pictures, so they can come several times a second and a window moved under the Dock shows up at once
+                            var top = bd.height - ui.height + ui.height - root.margin - root.bgHeight - 110;
+                            var cand = [];
                             for (var q = 0; q < wrep.count; q++) {
                                 var it = wrep.itemAt(q);
-                                if (it && !it.gone && it.overlap && /^0x[0-9a-f]{32}$/.test(String(it.addr))) list.push(String(it.addr));
+                                if (!it || it.gone || !/^0x[0-9a-f]{32}$/.test(String(it.addr))) continue;
+                                var ry = Math.max(0, top - it.y), rh = Math.min(it.height, bd.height - it.y) - ry;
+                                if (rh <= 0 || it.x + it.width <= 0 || it.x >= bd.width) continue;
+                                var rx = Math.max(0, -it.x), rw = Math.min(it.width, bd.width - it.x) - rx;
+                                cand.push({ z: it.z, item: { a: String(it.addr), r: [Math.floor(rx), Math.floor(ry), Math.ceil(rw), Math.ceil(rh)] } });
                             }
+                            cand.sort(function (u, v) { return v.z - u.z; });
+                            var list = cand.slice(0, 4).map(function (c) { return c.item; });
                             if (list.length === 0) { root.kdeGlassShots = ({}); root.kdeGlassReady = true; return; }   // only the desktop behind it
                             kdeShotProc.command = ["busctl", "--user", "--json=short", "call", "org.macshell.KWinBridge", "/",
-                                                   "org.macshell.KWinBridge", "GlassShots", "s", JSON.stringify(list.slice(0, 6))];
+                                                   "org.macshell.KWinBridge", "GlassShots", "s", JSON.stringify(list)];
                             kdeShotProc.running = true;
                         }
                         Process {
@@ -5585,12 +5594,11 @@ Scope {
                             target: ui
                             function onTuckedChanged() {
                                 if (!root.onKde) return;
-                                if (!ui.tucked) kdeDockFirst.restart();
-                                else { root.kdeGlassReady = false; root.kdeGlassShots = ({}); }
+                                if (!ui.tucked) kdeDockFirst.restart();     // the last pictures stay in meanwhile (no see-through flash)
                             }
                         }
                         Timer { id: kdeDockFirst; interval: 30; onTriggered: bd.kdeGlassAsk() }
-                        Timer { interval: 1000; repeat: true; running: root.onKde && !ui.tucked; triggeredOnStart: true; onTriggered: bd.kdeGlassAsk() }
+                        Timer { interval: 200; repeat: true; running: root.onKde && !ui.tucked; triggeredOnStart: true; onTriggered: bd.kdeGlassAsk() }
                         Repeater {
                             id: wrep
                             model: wm
@@ -5636,10 +5644,14 @@ Scope {
                                 // what used to crash the shell when a window was closed soon after it opened.
                                 // KDE port: the window's picture from KWin (see kdeGlassShots)
                                 Image {
+                                    readonly property var shot: root.onKde ? root.kdeGlassShots[gw.addr] : undefined
                                     z: 1
-                                    anchors.fill: parent
+                                    x: shot && shot.p ? shot.x : 0
+                                    y: shot && shot.p ? shot.y : 0
+                                    width: shot && shot.p ? shot.w : parent.width
+                                    height: shot && shot.p ? shot.h : parent.height
                                     visible: root.onKde && root.kdeGlassReady && source != ""
-                                    source: root.onKde && root.kdeGlassShots[gw.addr] ? "file://" + root.kdeGlassShots[gw.addr] : ""
+                                    source: shot ? "file://" + (shot.p ? shot.p : shot) : ""
                                     cache: false
                                     asynchronous: true
                                     retainWhileLoading: true
