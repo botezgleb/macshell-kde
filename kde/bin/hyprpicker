@@ -1,0 +1,8 @@
+#!/bin/sh
+# MacShell KDE port: a hyprpicker stand-in on KWin's own color picker (click a pixel). Prints #rrggbb; -a also copies it.
+copy=0; for a in "$@"; do [ "$a" = -a ] && copy=1; done
+v=$(busctl --user call org.kde.KWin /ColorPicker org.kde.kwin.ColorPicker pick 2>/dev/null | awk '{print $NF}')
+[ -n "$v" ] || exit 1
+hex=$(printf '#%06x' $((v & 0xFFFFFF)))
+[ "$copy" = 1 ] && printf %s "$hex" | wl-copy 2>/dev/null
+echo "$hex"

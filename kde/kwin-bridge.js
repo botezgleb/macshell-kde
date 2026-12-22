@@ -166,3 +166,14 @@ macShortcut("settings", "System Settings", "Meta+Z");
 macShortcut("clipboard", "Clipboard history", "Meta+V");
 macShortcut("emoji", "Emoji picker", "Meta+.");
 macShortcut("wallpapers", "Wallpaper picker", "Ctrl+Alt+W");
+// macOS: Cmd+Shift+3 = whole screen, Cmd+Shift+4 = drag a region (saved on the Desktop + copied)
+macShortcut("shot-screen", "Screenshot of the screen", "Meta+Shift+3");
+macShortcut("shot-region", "Screenshot of a region", "Meta+Shift+4");
+// the same keys as some layouts report them (Shift+3 = "#", Shift+4 = "$")
+function macAlias(name, text, keys) {
+    registerShortcut("MacShell " + name + " (alt)", "MacShell: " + text + " (alt)", keys, function () {
+        callDBus("org.macshell.KWinBridge", "/", "org.macshell.KWinBridge", "Shortcut", name);
+    });
+}
+macAlias("shot-screen", "Screenshot of the screen", "Meta+#");
+macAlias("shot-region", "Screenshot of a region", "Meta+$");

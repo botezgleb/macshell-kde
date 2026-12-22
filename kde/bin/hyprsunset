@@ -1,0 +1,14 @@
+#!/bin/sh
+# MacShell KDE port: a hyprsunset stand-in. While it runs, KWin's Night Light is on at the asked temperature
+# (constant mode); when MacShell stops it, the previous Night Light settings come back.
+t=4000
+while [ $# -gt 0 ]; do case "$1" in -t|--temperature) t=$2; shift 2 ;; *) shift ;; esac; done
+g="--notify --file kwinrc --group NightColor"   # write + tell KWin
+r="--file kwinrc --group NightColor"
+oa=$(kreadconfig6 $r --key Active); om=$(kreadconfig6 $r --key Mode); ot=$(kreadconfig6 $r --key NightTemperature)
+put() { if [ -n "$2" ]; then kwriteconfig6 $g --key "$1" "$2"; else kwriteconfig6 $g --key "$1" --delete; fi; }
+re() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1; }
+restore() { put Active "$oa"; put Mode "$om"; put NightTemperature "$ot"; re; exit 0; }
+trap restore INT TERM HUP
+kwriteconfig6 $g --key Active true; kwriteconfig6 $g --key Mode Constant; kwriteconfig6 $g --key NightTemperature "$t"; re
+while :; do sleep 3600 & wait $!; done

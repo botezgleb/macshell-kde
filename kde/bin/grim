@@ -1,0 +1,32 @@
+#!/bin/sh
+# MacShell KDE port: a grim stand-in (KWin has no wlr-screencopy). Grabs the screen with Spectacle in the background
+# and cuts / converts it with ImageMagick. Handles what MacShell uses:
+#   grim [-t png|ppm|jpeg] [-s scale] [-g "X,Y WxH"] [-o OUTPUT] FILE|-
+# The auto-contrast probe (assets/tone.sh) is refused on purpose: it would start Spectacle on every popover.
+case "$(cat /proc/$PPID/cmdline 2>/dev/null | tr '\0' ' ')" in *tone.sh*) exit 1 ;; esac
+type=png; scale=""; geo=""; out=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -t) type=$2; shift 2 ;;
+        -s) scale=$2; shift 2 ;;
+        -g) geo=$2; shift 2 ;;
+        -o) shift 2 ;;              # one monitor: the whole screen is that output
+        -c|-l) shift ;;
+        -q) shift 2 ;;
+        -*) shift ;;
+        *) out=$1; shift ;;
+    esac
+done
+tmp=$(mktemp --suffix=.png "${XDG_RUNTIME_DIR:-/tmp}/grim.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+spectacle -b -n -f -o "$tmp" >/dev/null 2>&1
+for i in $(seq 1 40); do [ -s "$tmp" ] && break; sleep 0.05; done
+[ -s "$tmp" ] || { echo "grim (KDE): Spectacle did not deliver a screenshot" >&2; exit 1; }
+set --
+if [ -n "$geo" ]; then
+    xy=${geo%% *}; wh=${geo#* }
+    set -- -crop "${wh}+${xy%,*}+${xy#*,}" +repage
+fi
+[ -n "$scale" ] && set -- "$@" -resize "$(awk -v s="$scale" 'BEGIN{printf "%d%%", s*100}')"
+case "$type" in jpeg|jpg) fmt=jpg ;; ppm) fmt=ppm ;; *) fmt=png ;; esac
+if [ -z "$out" ] || [ "$out" = - ]; then magick "$tmp" "$@" "$fmt:-"; else magick "$tmp" "$@" "$fmt:$out"; fi

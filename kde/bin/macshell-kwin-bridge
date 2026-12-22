@@ -268,6 +268,8 @@ SHORTCUTS = {
     "clipboard": ["spotlight", "clipboard"],
     "emoji": ["spotlight", "emoji"],
     "wallpapers": ["wallpapers", "toggle"],
+    "shot-screen": ["screenshot", "screen"],
+    "shot-region": ["screenshot", "region"],
 }
 
 
