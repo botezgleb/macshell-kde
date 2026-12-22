@@ -30,13 +30,13 @@ Item {
     // QQuickItem.visible is the EFFECTIVE visibility (all ancestors), so a closed popover drops out by itself
     readonly property bool active: onKde && enabled && target !== null && target.visible && target.opacity > 0.01
                                    && target.width > 1 && target.height > 1 && win !== null && win !== undefined
-                                   && win.kdeBlur !== undefined
 
     property QtObject reg: Region { item: kb.target; radius: kb.radius }
     property var inWin: null
 
     function sync() {
-        var w = active ? win : null;
+        // (the kdeBlur check lives here, not in `active`: registering changes kdeBlur, which would re-trigger the binding)
+        var w = (active && win.kdeBlur !== undefined) ? win : null;
         if (inWin && inWin !== w) {
             var l = inWin.kdeBlur, out = [];
             for (var i = 0; i < l.length; i++) if (l[i] !== reg) out.push(l[i]);

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import QtQuick.Effects
 import QtQuick.Shapes
 import "GlassShape.js" as GS
@@ -18,6 +19,7 @@ import "GlassShape.js" as GS
 // Put the content in the bubble as children: they are placed in a `width` x `bodyH` area (the tail hangs below it).
 Item {
     id: gp
+    KdeBlur { target: body; radius: gp.radius }   // KDE port: KWin blurs behind the bubble (where the window collects shapes)
 
     property var backdrop: null          // the Dock's glass backdrop item (wallpaper + live windows, screen coordinates), or null
     property bool live: false            // true: blur the backdrop; false: plain tinted fill

@@ -3804,10 +3804,15 @@ Scope {
                 m.push(mi("Search\u2026", "", function () { root.search(); }));
                 if (has) m.push(mi(n + " Help", "", function () { root.helpFor(id, n); }));
                 m.push(msep());
+                if (root.onKde) {        // KDE port
+                    m.push(mi("Keyboard Shortcuts\u2026", "", function () { Quickshell.execDetached(["systemsettings", "kcm_keys"]); }));
+                    m.push(mi("KDE System Settings\u2026", "", function () { Quickshell.execDetached(["systemsettings"]); }));
+                } else {
                 m.push(mi("Hyprland Keybinds", "", function () { Quickshell.execDetached(["xdg-open", "https://github.com/0-ss/MacShell#hyprland-configuration-lua"]); }));
                 m.push(mi("Reload Hyprland Config", "", function () { Quickshell.execDetached(["hyprctl", "reload"]); }));
                 m.push(msep());
                 m.push(mi("Hyprland Wiki", "", function () { Quickshell.execDetached(["xdg-open", "https://wiki.hypr.land"]); }));
+                }
                 m.push(mi("Quickshell Documentation", "", function () { Quickshell.execDetached(["xdg-open", "https://quickshell.org/docs"]); }));
             }
         }
@@ -5036,7 +5041,7 @@ Scope {
             id: win
             // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
             property var kdeBlur: []
-            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
+            BackgroundEffect.blurRegion: Region { regions: win.kdeBlur }
             property var modelData: perScreen.modelData
             screen: perScreen.modelData
 
@@ -8912,7 +8917,7 @@ Scope {
             id: swWin
             // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
             property var kdeBlur: []
-            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
+            BackgroundEffect.blurRegion: Region { regions: swWin.kdeBlur }
             screen: perScreen.modelData
             visible: (root.swOpen && ui.toastScreen) || swPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
@@ -9088,7 +9093,7 @@ Scope {
             id: wpWin
             // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
             property var kdeBlur: []
-            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
+            BackgroundEffect.blurRegion: Region { regions: wpWin.kdeBlur }
             screen: perScreen.modelData
             visible: (root.wpOpen && ui.toastScreen) || wpPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
@@ -9483,7 +9488,7 @@ Scope {
             id: osdWin
             // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
             property var kdeBlur: []
-            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
+            BackgroundEffect.blurRegion: Region { regions: osdWin.kdeBlur }
             screen: perScreen.modelData
             readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0)
             visible: shown
@@ -9587,7 +9592,7 @@ Scope {
             id: spotWin
             // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
             property var kdeBlur: []
-            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
+            BackgroundEffect.blurRegion: Region { regions: spotWin.kdeBlur }
             screen: perScreen.modelData
             // Mapped only while open (or fading out) and on the Overlay layer, so it shows above fullscreen windows: changing the
             // layer of an already-mapped surface is ignored by Hyprland, so it cannot just stay mapped on Top. The glass backdrop

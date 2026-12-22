@@ -36,6 +36,7 @@ Scope {
 
     // shared helpers from shell.qml (window geometry poller, wallpaper lookup)
     property var hub: null
+    readonly property bool onKde: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     // KDE port: KWin window list stand-in when not on Hyprland (see KWinWindows.qml)
     readonly property var tlm: (hub && hub.kwin && !hub.isHypr) ? hub.kwin : ToplevelManager
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
@@ -5003,6 +5004,9 @@ Scope {
         PanelWindow {
             id: win
             required property var modelData
+            // KDE port: glass shapes inside (KdeBlur.qml) collect here; KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: win.kdeBlur }
             screen: modelData
             visible: root.monitor === "" || modelData.name === root.monitor
 
@@ -5463,9 +5467,11 @@ Scope {
                         y: -(win.modelData.height - ui.height)
                         width: win.modelData.width
                         height: win.modelData.height
-                        Rectangle { x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
+                        // KDE port: see-through backdrop, KWin blurs what is really behind the Dock (KdeBlur below)
+                        Rectangle { visible: !root.onKde; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
                         ShaderEffectSource {
                             id: flatSrc
+                            visible: !root.onKde
                             anchors.fill: parent
                             sourceItem: bd
                             live: true
@@ -5473,10 +5479,10 @@ Scope {
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
                     Item {
                         id: bd
                         x: 0; y: 0
@@ -5673,6 +5679,7 @@ Scope {
 
                 Item {
                     id: dock
+                    KdeBlur { radius: root.cornerRadius }      // KDE port: KWin blurs what is behind the Dock
                     width: row.width + root.hPad * 2
                     height: root.bgHeight
                     anchors.horizontalCenter: parent.horizontalCenter
