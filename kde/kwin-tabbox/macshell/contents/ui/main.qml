@@ -10,8 +10,9 @@ KWin.TabBoxSwitcher {
 
     // the list as roles. An Instantiator, not a Repeater: TabBoxSwitcher is no Item, and a Repeater without a parent
     // Item never creates its delegates (the list then came through empty and MacShell showed nothing)
-    Instantiator {
-        id: rows
+    // NB: TabBoxSwitcher's default property is one single `item`: several plain children made KWin drop the whole
+    // layout without a word, hence every helper object below is held in a property
+    property Instantiator rows: Instantiator {
         model: tabBox.model
         delegate: QtObject {
             readonly property string wid: String(model.windowId)
@@ -31,8 +32,7 @@ KWin.TabBoxSwitcher {
         return out;
     }
 
-    KWin.DBusCall {
-        id: call
+    property QtObject call: KWin.DBusCall {
         service: "org.macshell.KWinBridge"
         path: "/"
         dbusInterface: "org.macshell.KWinBridge"
@@ -44,7 +44,7 @@ KWin.TabBoxSwitcher {
         call.call();
     }
     // one message per change burst (opening sets visible, model and index at once)
-    Timer { id: send; interval: 0; onTriggered: tabBox.push() }
+    property Timer send: Timer { interval: 0; onTriggered: tabBox.push() }
     onVisibleChanged: send.restart()
     onCurrentIndexChanged: send.restart()
 }
