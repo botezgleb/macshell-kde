@@ -64,16 +64,22 @@ Scope {
         stdout: StdioCollector { onStreamFinished: root.parse(text) }
     }
 
+    // shorter names, as Apple writes them: "Micro-Star International" -> MSI, "… Max-Q / Mobile" -> "… Laptop GPU"
+    function shortVendor(t) {
+        return t.replace(/Micro-Star International( Co\.,? Ltd\.?)?/, "MSI").replace(/ASUSTeK COMPUTER INC\.?/i, "ASUS")
+                .replace(/Hewlett-Packard/i, "HP").replace(/LENOVO/, "Lenovo").replace(/Dell Inc\./, "Dell");
+    }
+    function shortGpu(t) { return t.replace(/ Max-Q \/ Mobile$| \/ Mobile$| Mobile$/, " Laptop GPU").replace(/ Max-Q$/, ""); }
     // the spec rows: [label, value, small grey line under it]
     readonly property var rows: {
         var o = info, r = [];
         if (!o.cpu) return r;
         r.push({ k: I18n.tr("Processor"), v: o.cpu, s: o.cpusub || "" });
-        r.push({ k: I18n.tr("Graphics"), v: (o.gpu || "").split("|").join("\n"), s: "" });
+        r.push({ k: I18n.tr("Graphics"), v: (o.gpu || "").split("|").map(shortGpu).join("\n"), s: "" });
         r.push({ k: I18n.tr("Memory"), v: o.mem || "", s: "" });
         r.push({ k: I18n.tr("Storage"), v: o.disk || "", s: o.disksub || "" });
         r.push({ k: I18n.tr("Kernel"), v: o.kernel || "", s: "" });
-        r.push({ k: o.osname || "Linux", v: o.osver || "", s: "" });
+        r.push({ k: o.pretty || o.osname || "Linux", v: o.osver || "", s: "" });
         return r;
     }
 
@@ -93,7 +99,9 @@ Scope {
         title: "About This Linux"
         readonly property real uiS: root.bar ? root.bar.uiScale : 1      // UI scale (Settings → Menu Bar)
         readonly property int wantH: Math.round((Math.ceil(content.implicitHeight) + 40 + 26) * uiS)
-        width: Math.round(300 * uiS)
+        // wide enough that every spec fits on one line, as in About This Mac (at 300 they wrapped word by word and the
+        // window grew into a tall column)
+        width: Math.round(380 * uiS)
         height: wantH
         minimumWidth: width; maximumWidth: width
         minimumHeight: wantH; maximumHeight: wantH
@@ -251,7 +259,8 @@ Scope {
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
-                    text: "MacShell"
+                    // the computer's model, big, as About This Mac names the Mac ("Katana 17 B12VEK")
+                    text: root.info.model || "MacShell"
                     color: pal.text
                     font.family: root.fontForWeight(Font.Bold, root.fam); font.pixelSize: 24; font.weight: Font.Bold
                 }
@@ -260,7 +269,7 @@ Scope {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: root.info.sub || ""
+                    text: root.shortVendor(root.info.sub || "")
                     color: pal.text3
                     font.family: root.fontForWeight(Font.Normal, root.fam); font.pixelSize: 12
                 }
