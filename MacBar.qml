@@ -5082,6 +5082,25 @@ Scope {
         swFocusTimer.restart();
     }
     function swCancel() { root.swOpen = false; }
+    // KDE port: KWin's Alt+Tab (kde/kwin-tabbox/macshell) drives this switcher. KWin keeps the keyboard and does the
+    // switching; MacShell only shows what KWin's list holds: v = { open, index, items: [{ id, app, caption }] }
+    property bool swFromKwin: false
+    function kdeSwitcher(v) {
+        if (!v || !v.open) { if (root.swFromKwin) { root.swOpen = false; root.swFromKwin = false; } return; }
+        var apps = [], its = v.items || [];
+        for (var i = 0; i < its.length; i++) {
+            var id = its[i].app || "", e = id !== "" ? root.lookup(id) : null;
+            apps.push({ appId: id !== "" ? id : "application-x-executable", cls: id, name: e ? e.name : (its[i].caption || id),
+                        icon: e ? e.icon : "", win: null, count: 1, addr: "0x" + its[i].id });
+        }
+        if (apps.length === 0) return;
+        var same = root.swOpen && root.swApps.length === apps.length;
+        for (var j = 0; same && j < apps.length; j++) if (root.swApps[j].addr !== apps[j].addr) same = false;
+        if (!same) root.swApps = apps;
+        root.swIndex = Math.max(0, Math.min(apps.length - 1, v.index || 0));
+        root.swFromKwin = true;
+        root.swOpen = true;
+    }
     IpcHandler {
         target: "switcher"
         function next(): void { root.swNext(1); }
@@ -5637,9 +5656,11 @@ Scope {
                         }
 
                         ListModel { id: wm }
-                        // KDE port: ask KWin for pictures of the windows here while a popover / the Control Center is open
+                        // KDE port: ask KWin for pictures of the windows here while a popover / the Control Center / the app
+                        // switcher / Spotlight / the wallpaper picker is open
+                        readonly property bool kdeWant: root.onKde && (ui.anyVisible || swWin.visible || spotWin.openish || wpWin.visible || levelOsd.visible)
                         function kdeGlassAsk() {
-                            if (!root.onKde || !ui.anyVisible || kdeShotProc.running) return;
+                            if (!root.onKde || !bd.kdeWant || kdeShotProc.running) return;
                             if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();     // windows + geometry, now
                             var on = [], rest = [];
                             for (var q = 0; q < wrep.count; q++) {
@@ -5659,23 +5680,23 @@ Scope {
                                 onStreamFinished: {
                                     var m = null;
                                     try { m = JSON.parse(JSON.parse(text).data[0]); } catch (e) { m = null; }
-                                    if (!m || !ui.anyVisible) return;
+                                    if (!m || !bd.kdeWant) return;
                                     root.kdeGlassShots = m;
                                     root.kdeGlassReady = true;
                                 }
                             }
                         }
                         Connections {
-                            target: ui
-                            function onAnyVisibleChanged() {
+                            target: bd
+                            function onKdeWantChanged() {
                                 if (!root.onKde) return;
-                                if (ui.anyVisible) kdeGlassFirst.restart();
+                                if (bd.kdeWant) kdeGlassFirst.restart();
                                 else { root.kdeGlassReady = false; root.kdeGlassShots = ({}); }
                             }
                         }
                         // first pictures right after opening (the glass region is known by then), then about once a second
                         Timer { id: kdeGlassFirst; interval: 40; onTriggered: bd.kdeGlassAsk() }
-                        Timer { interval: 1000; repeat: true; running: root.onKde && ui.anyVisible; onTriggered: bd.kdeGlassAsk() }
+                        Timer { interval: 1000; repeat: true; running: root.onKde && bd.kdeWant; onTriggered: bd.kdeGlassAsk() }
                         Repeater {
                             id: wrep
                             model: wm
@@ -9223,7 +9244,10 @@ Scope {
 
             WlrLayershell.namespace: "macswitch"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: (root.swOpen && ui.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (root.swOpen && ui.toastScreen && !root.swFromKwin) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            // driven by KWin's Alt+Tab: no input at all (KWin holds the keyboard; a click would land on KWin's switcher)
+            mask: root.swFromKwin ? swNoInput : null
+            Region { id: swNoInput }
 
             Item {
                 id: swRoot

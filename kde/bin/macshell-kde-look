@@ -126,7 +126,10 @@ apply)
     kwset org.kde.kdecoration2 ButtonsOnLeft XIA
     kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight ""   # empty, not missing (missing = KWin's default set)
     # Alt+Tab: one big icon per application, like Cmd+Tab
-    kwset TabBox LayoutName big_icons
+    # drawn by MacShell itself (its Liquid Glass switcher): kde/kwin-tabbox/macshell forwards KWin's list to the shell
+    mkdir -p "$HOME/.local/share/kwin/tabbox"
+    ln -sfn "$(cd "$(dirname "$0")/../kwin-tabbox/macshell" && pwd)" "$HOME/.local/share/kwin/tabbox/macshell"
+    kwset TabBox LayoutName macshell
     kwset TabBox ApplicationsMode 1
     # the rounded-corners effect must leave MacShell's own surfaces (class quickshell, "normal windows" to KWin) alone:
     # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.

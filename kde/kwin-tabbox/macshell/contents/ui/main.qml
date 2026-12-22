@@ -1,0 +1,49 @@
+// MacShell KDE port: KWin's window switcher (Alt+Tab) drawn by MacShell.
+// KWin keeps doing the switching (keyboard grab, Alt release, activating the window); this layout draws nothing and
+// tells the MacShell bridge what is in the list and which entry is selected, and MacShell shows its own Liquid Glass
+// switcher (MacBar.qml kdeSwitcher) with exactly that content.
+import QtQuick
+import org.kde.kwin as KWin
+
+KWin.TabBoxSwitcher {
+    id: tabBox
+
+    // the list as roles (the model has no JS-side access by row, so a Repeater reads it)
+    Repeater {
+        id: rows
+        model: tabBox.model
+        delegate: Item {
+            required property int index
+            required property var model
+            readonly property string wid: String(model.windowId)
+            readonly property string app: model.desktopName ? String(model.desktopName) : ""
+            readonly property string caption: model.caption ? String(model.caption) : ""
+        }
+        onCountChanged: send.restart()
+    }
+
+    function items() {
+        var out = [];
+        for (var i = 0; i < rows.count; i++) {
+            var it = rows.itemAt(i);
+            if (it) out.push({ id: it.wid.replace(/[{}-]/g, "").toLowerCase(), app: it.app, caption: it.caption });
+        }
+        return out;
+    }
+
+    KWin.DBusCall {
+        id: call
+        service: "org.macshell.KWinBridge"
+        path: "/"
+        dbusInterface: "org.macshell.KWinBridge"
+        method: "Switcher"
+    }
+    function push() {
+        call.arguments = [JSON.stringify({ open: tabBox.visible, index: tabBox.currentIndex, items: tabBox.visible ? items() : [] })];
+        call.call();
+    }
+    // one message per change burst (opening sets visible, model and index at once)
+    Timer { id: send; interval: 0; onTriggered: tabBox.push() }
+    onVisibleChanged: send.restart()
+    onCurrentIndexChanged: send.restart()
+}

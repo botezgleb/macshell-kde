@@ -399,6 +399,7 @@ ShellRoot {
             if (name === "spotlight") macBar.search();
             else if (name === "apps") macBar.spotOpen("apps");
             else if (name === "brightness") macBar.showOsd("brightness", Number(value) / 100);
+            else if (name === "switcher") macBar.kdeSwitcher(value);
         }
     }
 

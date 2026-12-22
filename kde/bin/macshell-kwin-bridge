@@ -336,6 +336,15 @@ class Bridge(dbus.service.Object):
             log("keys failed:", err)
             return False
 
+    # KWin's Alt+Tab (kde/kwin-tabbox/macshell): what the switcher holds, passed on to MacShell, which draws it
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    def Switcher(self, state):
+        try:
+            v = json.loads(state)
+        except ValueError:
+            return
+        emit("switcher", v)
+
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
     def Shortcut(self, name):
         call = SHORTCUTS.get(name)
