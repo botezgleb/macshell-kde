@@ -10,6 +10,13 @@ for d in swaync dunst mako; do pkill -u "$(id -u)" -x "$d" 2>/dev/null; done
 # the hyprctl stand-in, for MacShell only
 export PATH="$HERE:$PATH"
 
+# the wallpaper picker looks in ~/Pictures/Wallpapers; if that is an empty folder (MacShell made it) while the pictures
+# are in ~/Pictures/wallpapers, point it there
+P="$HOME/Pictures"
+if [ -d "$P/wallpapers" ] && [ ! -L "$P/Wallpapers" ] && [ -d "$P/Wallpapers" ] && [ -z "$(ls -A "$P/Wallpapers")" ]; then
+    rmdir "$P/Wallpapers" && ln -s wallpapers "$P/Wallpapers"
+fi
+
 # wallpaper: awww draws it (Plasma's desktop is not running here). First start: take Plasma's wallpaper.
 if command -v awww-daemon >/dev/null 2>&1; then
     pgrep -u "$(id -u)" -x awww-daemon >/dev/null || { awww-daemon >/dev/null 2>&1 & sleep 0.5; }

@@ -5722,8 +5722,10 @@ Scope {
                     bx: 0; by: 0
                     cornerR: 0
                     tint: root.glassOpacity * 0.6
-                    thickness: 16
-                    strength: 0.9 * root.glassLiquid
+                    // KDE port: no bevel refraction on the strip; its backdrop is see-through here (KWin blurs the real screen behind),
+                    // so the bevel only refracted emptiness into a dark outline with rounded corners
+                    thickness: root.onKde ? 0 : 16
+                    strength: root.onKde ? 0 : 0.9 * root.glassLiquid
                     rim: root.glassRim
                     grain: root.glassGrain
                     blur: root.glassBlur
