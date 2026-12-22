@@ -21,6 +21,41 @@ seticons() {   # KDE icon theme (kdeglobals); running apps pick it up from the K
     if [ -n "$1" ]; then kwriteconfig6 --file kdeglobals --group Icons --key Theme "$1"; else kwriteconfig6 --file kdeglobals --group Icons --key Theme --delete; fi
     dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true
 }
+# Dolphin as Finder: its settings, toolbar and the sidebar's sections are files of their own, kept per session: the
+# Plasma session's copies are saved under $ST/dolphin on apply and put back (or removed, if there were none) on restore
+DOLPHIN_FILES=".config/dolphinrc .local/share/kxmlgui5/dolphin/dolphinui.rc .local/share/user-places.xbel"
+dolphin_save() {
+    [ -d "$ST/dolphin" ] && return 0
+    mkdir -p "$ST/dolphin"
+    for f in $DOLPHIN_FILES; do
+        n=$(echo "$f" | tr / _)
+        if [ -f "$HOME/$f" ]; then cp -f "$HOME/$f" "$ST/dolphin/$n"; else : > "$ST/dolphin/$n.absent"; fi
+    done
+}
+dolphin_restore() {
+    [ -d "$ST/dolphin" ] || return 0
+    for f in $DOLPHIN_FILES; do
+        n=$(echo "$f" | tr / _)
+        if [ -f "$ST/dolphin/$n" ]; then cp -f "$ST/dolphin/$n" "$HOME/$f"; elif [ -f "$ST/dolphin/$n.absent" ]; then rm -f "$HOME/$f"; fi
+    done
+    rm -rf "$ST/dolphin"
+}
+dolphin_finder() {
+    dolphin_save
+    # no status bar (Finder has none by default); toolbars stay put
+    kwriteconfig6 --file dolphinrc --group General --key ShowStatusBar Disabled
+    kwriteconfig6 --file dolphinrc --group General --key LockPanels true
+    # the toolbar: back/forward, location, view modes, sort, search (kde/look/dolphinui.rc)
+    mkdir -p "$HOME/.local/share/kxmlgui5/dolphin"
+    cp -f "$(dirname "$(readlink -f "$0")")/../look/dolphinui.rc" "$HOME/.local/share/kxmlgui5/dolphin/dolphinui.rc" 2>/dev/null
+    # the sidebar: Places (Finder's Favorites) and Devices (Locations); no Remote, Recent or Search For sections
+    x="$HOME/.local/share/user-places.xbel"
+    if [ -f "$x" ]; then
+        for g in Remote RecentlySaved SearchFor; do
+            sed -i "s|<GroupState-$g-IsHidden>false</GroupState-$g-IsHidden>|<GroupState-$g-IsHidden>true</GroupState-$g-IsHidden>|" "$x"
+        done
+    fi
+}
 
 case "${1:-}" in
 apply)
@@ -122,6 +157,7 @@ apply)
     [ -d "$HOME/.icons/WhiteSur-cursors" ] || [ -d /usr/share/icons/WhiteSur-cursors ] && plasma-apply-cursortheme WhiteSur-cursors >/dev/null 2>&1
     kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
     kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled true
+    dolphin_finder
     # no screen zoom (KDE's Zoom effect went off on touchpad gestures)
     grep -q '^zoom=' "$ST/kwin.saved" 2>/dev/null || echo "zoom=$(kreadconfig6 --file kwinrc --group Plugins --key zoomEnabled)" >> "$ST/kwin.saved"
     kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled false
@@ -162,6 +198,7 @@ restore)
         z=$(get zoom); [ -n "$z" ] && kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled "$z" || kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled --delete
     fi
     kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled false
+    dolphin_restore
     if grep -q '^overview=' "$ST/kwin.saved"; then
         o=$(get overview); [ -n "$o" ] && kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled "$o" || kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled --delete
     fi
