@@ -11,6 +11,10 @@ mkdir -p "$ST"
 
 kw() { kreadconfig6 --file kwinrc --group "$1" --key "$2"; }
 kwset() { if [ -n "$3" ]; then kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"; else kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete; fi; }
+pdset() {   # powerdevilrc [$1][Display] $2 = $3 (empty: back to the default)
+    if [ -n "$3" ]; then kwriteconfig6 --file powerdevilrc --group "$1" --group Display --key "$2" "$3"; else kwriteconfig6 --file powerdevilrc --group "$1" --group Display --key "$2" --delete; fi
+}
+pdreload() { qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.reparseConfiguration >/dev/null 2>&1 || true; }
 reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
 MAC_ICONS=WhiteSur-dark
 seticons() {   # KDE icon theme (kdeglobals); running apps pick it up from the KIconLoader signal
@@ -72,6 +76,15 @@ apply)
     # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.
     ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions)
     case ",$ex," in *,quickshell,*) ;; *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "${ex:+$ex,}quickshell" ;; esac
+    # "always on" lock screen: the screen stays on while locked (dimmed wallpaper + clock, see the lock screen package):
+    # on AC it never turns off by itself, on battery it turns off after 10 minutes locked
+    if ! grep -q '^pd_ac=' "$ST/kwin.saved" 2>/dev/null; then
+        echo "pd_ac=$(kreadconfig6 --file powerdevilrc --group AC --group Display --key TurnOffDisplayWhenIdle)" >> "$ST/kwin.saved"
+        echo "pd_bat=$(kreadconfig6 --file powerdevilrc --group Battery --group Display --key TurnOffDisplayIdleTimeoutWhenLockedSec)" >> "$ST/kwin.saved"
+    fi
+    pdset AC TurnOffDisplayWhenIdle false
+    pdset Battery TurnOffDisplayIdleTimeoutWhenLockedSec 600
+    pdreload
     # Mission Control (kde/kwin-effects/macshell_missioncontrol) in place of KDE's Overview: Meta+W, 3/4-finger swipe up
     mkdir -p "$HOME/.local/share/kwin/effects"
     rm -rf "$HOME/.local/share/kwin/effects"/mcdev[0-9]*   # leftovers of testing copies
@@ -103,6 +116,11 @@ restore)
         if [ -f "$ST/gtk4.css.saved" ]; then cp -f "$ST/gtk4.css.saved" "$HOME/.config/gtk-4.0/gtk.css"; else echo "@import 'colors.css';" > "$HOME/.config/gtk-4.0/gtk.css"; fi
     fi
     rm -f "$MARK"
+    if grep -q '^pd_ac=' "$ST/kwin.saved"; then
+        pdset AC TurnOffDisplayWhenIdle "$(get pd_ac)"
+        pdset Battery TurnOffDisplayIdleTimeoutWhenLockedSec "$(get pd_bat)"
+        pdreload
+    fi
     kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled false
     if grep -q '^overview=' "$ST/kwin.saved"; then
         o=$(get overview); [ -n "$o" ] && kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled "$o" || kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled --delete

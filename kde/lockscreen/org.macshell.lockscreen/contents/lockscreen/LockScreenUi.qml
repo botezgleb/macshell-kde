@@ -24,6 +24,7 @@ import org.kde.ki18n
 
 import org.kde.plasma.private.sessions
 import org.kde.breeze.components
+import org.kde.plasma.private.battery as MacBattery
 
 Item {
     id: lockScreenUi
@@ -249,6 +250,17 @@ Item {
             Component.onCompleted: source = wallpaper
         }
 
+        // MacShell: "always on" look: once the password UI has faded out the wallpaper dims and only the clock, the
+        // date and the battery stay (any key or mouse movement brings the UI back)
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: lockScreenRoot.uiVisible ? 0 : 0.55
+            Behavior on opacity {
+                NumberAnimation { duration: 1400; easing.type: Easing.InOutQuad }
+            }
+        }
+
         DropShadow {
             id: clockShadow
             anchors.fill: clock
@@ -293,6 +305,22 @@ Item {
                 color: Qt.rgba(1, 1, 1, 0.88)
                 font.family: clock.fam
                 font.pixelSize: Math.round(lockScreenRoot.height * 0.155)
+                font.weight: Font.DemiBold
+            }
+            // battery (laptops): "82%" or "82% · Charging" / "Charged"
+            MacBattery.BatteryControlModel { id: macBattery }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: macBattery.hasInternalBatteries
+                topPadding: Math.round(lockScreenRoot.height * 0.02)
+                text: {
+                    const p = macBattery.percent + "%";
+                    if (!macBattery.pluggedIn) return p;
+                    return macBattery.percent >= 100 ? p + "  ·  Charged" : p + "  ·  Charging";
+                }
+                color: Qt.rgba(1, 1, 1, 0.72)
+                font.family: clock.fam
+                font.pixelSize: Math.round(lockScreenRoot.height * 0.017)
                 font.weight: Font.DemiBold
             }
         }
