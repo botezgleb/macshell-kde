@@ -94,6 +94,15 @@ apply)
         kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled false
         kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled true
     fi
+    # macOS cursor, and the Genie (Magic Lamp) minimize animation instead of Squash
+    if ! grep -q '^cursor=' "$ST/kwin.saved" 2>/dev/null; then
+        echo "cursor=$(kreadconfig6 --file kcminputrc --group Mouse --key cursorTheme)" >> "$ST/kwin.saved"
+        echo "squash=$(kreadconfig6 --file kwinrc --group Plugins --key squashEnabled)" >> "$ST/kwin.saved"
+        echo "magiclamp=$(kreadconfig6 --file kwinrc --group Plugins --key magiclampEnabled)" >> "$ST/kwin.saved"
+    fi
+    [ -d "$HOME/.icons/WhiteSur-cursors" ] || [ -d /usr/share/icons/WhiteSur-cursors ] && plasma-apply-cursortheme WhiteSur-cursors >/dev/null 2>&1
+    kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
+    kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled true
     # no screen zoom (KDE's Zoom effect went off on touchpad gestures)
     grep -q '^zoom=' "$ST/kwin.saved" 2>/dev/null || echo "zoom=$(kreadconfig6 --file kwinrc --group Plugins --key zoomEnabled)" >> "$ST/kwin.saved"
     kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled false
@@ -124,6 +133,11 @@ restore)
         pdset AC TurnOffDisplayWhenIdle "$(get pd_ac)"
         pdset Battery TurnOffDisplayIdleTimeoutWhenLockedSec "$(get pd_bat)"
         pdreload
+    fi
+    if grep -q '^cursor=' "$ST/kwin.saved"; then
+        c=$(get cursor); plasma-apply-cursortheme "${c:-breeze_cursors}" >/dev/null 2>&1
+        v=$(get squash); [ -n "$v" ] && kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled "$v" || kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled --delete
+        v=$(get magiclamp); [ -n "$v" ] && kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled "$v" || kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled --delete
     fi
     if grep -q '^zoom=' "$ST/kwin.saved"; then
         z=$(get zoom); [ -n "$z" ] && kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled "$z" || kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled --delete

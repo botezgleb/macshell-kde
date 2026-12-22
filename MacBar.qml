@@ -2229,6 +2229,52 @@ Scope {
     // Hyprland's view of the focused window (floating / fullscreen / pinned / pid ...), refreshed when a menu opens
     property var activeWin: null
     function refreshActive() { if (!awProc.running) awProc.running = true; }
+    // KDE port: the active app's real menus (global menu: kde/bin/macshell-kwin-bridge AppMenu). KDE apps only; for the
+    // rest (GTK, Chromium, Electron) the bar's own File / Edit / View / Window / Help stay.
+    property var appMenu: null
+    property int appMenuPid: -1
+    property bool appMenuAgain: false
+    function fetchAppMenu() {
+        if (!onKde) return;
+        var pid = (activeWin && activeWin.pid) ? Number(activeWin.pid) : -1;
+        if (pid <= 0) { appMenu = null; appMenuPid = -1; return; }
+        if (pid !== appMenuPid) appMenu = null;
+        appMenuPid = pid;
+        if (appMenuProc.running) { appMenuAgain = true; return; }
+        appMenuProc.command = ["busctl", "--user", "--json=short", "call", "org.macshell.KWinBridge", "/", "org.macshell.KWinBridge", "AppMenu", "i", String(pid)];
+        appMenuProc.running = true;
+    }
+    Process {
+        id: appMenuProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var m = null;
+                try { m = JSON.parse(JSON.parse(text).data[0]); } catch (err) { m = null; }
+                if (!m) { if (root.appMenu && root.appMenu.pid === root.appMenuPid) root.appMenu = null; }
+                else if (m.pid === root.appMenuPid) root.appMenu = m;
+            }
+        }
+        onExited: if (root.appMenuAgain) { root.appMenuAgain = false; Qt.callLater(root.fetchAppMenu); }
+    }
+    function appMenuEvent(id) {
+        if (!appMenu) return;
+        Quickshell.execDetached(["busctl", "--user", "call", "org.macshell.KWinBridge", "/", "org.macshell.KWinBridge", "AppMenuEvent", "ssi",
+                                 appMenu.service, appMenu.path, String(id)]);
+    }
+    function appMenuModel(items) {
+        var out = [];
+        for (var i = 0; i < (items || []).length; i++) {
+            var e = items[i];
+            if (e.kind === "sep") { out.push(msep()); continue; }
+            var o = { kind: "item", label: e.label, shortcut: e.shortcut || "", disabled: e.disabled === true };
+            if (e.checked !== undefined) o.checked = e.checked;
+            if (e.sub) { o.sub = appMenuModel(e.sub); if (o.sub.length === 0) o.disabled = true; }
+            else o.run = (function (id) { return function () { root.appMenuEvent(id); }; })(e.id);
+            out.push(o);
+        }
+        return out;
+    }
+    function isMenuName(n) { return ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(n) >= 0 || /^m\d+$/.test(n); }
     onActiveTlChanged: { refreshActive(); swTrack(); }      // swTrack = window-switcher recent-app order
     Process {
         id: awProc
@@ -2238,18 +2284,24 @@ Scope {
                 var o = null;
                 try { o = JSON.parse(text); } catch (err) { o = null; }
                 root.activeWin = (o && o.address) ? o : null;
+                root.fetchAppMenu();
             }
         }
     }
-    readonly property var menuTitles: [
-        { id: "apple", label: "" },
-        { id: "app", label: appName, bold: true },
-        { id: "file", label: I18n.tr("File") },
-        { id: "edit", label: I18n.tr("Edit") },
-        { id: "view", label: I18n.tr("View") },
-        { id: "window", label: I18n.tr("Window") },
-        { id: "help", label: I18n.tr("Help") }
-    ]
+    readonly property var menuTitles: {
+        var t = [{ id: "apple", label: "" }, { id: "app", label: appName, bold: true }];
+        if (appMenu && appMenu.menus && appMenu.menus.length > 0) {
+            for (var i = 0; i < appMenu.menus.length; i++) t.push({ id: "m" + i, label: appMenu.menus[i].label });
+            return t;
+        }
+        return t.concat([
+            { id: "file", label: I18n.tr("File") },
+            { id: "edit", label: I18n.tr("Edit") },
+            { id: "view", label: I18n.tr("View") },
+            { id: "window", label: I18n.tr("Window") },
+            { id: "help", label: I18n.tr("Help") }
+        ]);
+    }
 
     // audio
     readonly property var sink: Pipewire.defaultAudioSink
@@ -3665,6 +3717,8 @@ Scope {
 
     function menuModelFor(name) {
         var m = [], i;
+        var am = /^m(\d+)$/.exec(name);
+        if (am) return (appMenu && appMenu.menus[Number(am[1])]) ? appMenuModel(appMenu.menus[Number(am[1])].sub) : [];
         if (name === "apple") {
             m.push(ico(mi("About This Linux", "", function () {
                 if (hub && hub.about) hub.about.open();
@@ -5081,6 +5135,9 @@ Scope {
                 property real menuDropX: 0
                 property real trayX: 0
                 property var menuModel: []
+                property var subModel: []        // submenu of the hovered entry (real app menus), shown beside the menu
+                property real subY: 0
+                onMenuModelChanged: subModel = []
                 property string armed: ""
                 property int calYear: 2026
                 property int calMonth: 0
@@ -5236,6 +5293,11 @@ Scope {
                 Connections {
                     target: root
                     function onActiveWinChanged() { if (ui.isMenu) ui.menuModel = root.menuModelFor(ui.pop); }
+                    function onAppMenuChanged() {
+                        if (!ui.isMenu) return;
+                        if (/^m\d+$/.test(ui.pop) && !(root.appMenu && root.appMenu.menus[Number(ui.pop.slice(1))])) { ui.pop = ""; return; }
+                        ui.menuModel = root.menuModelFor(ui.pop);
+                    }
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
@@ -5248,13 +5310,14 @@ Scope {
                     }
                     return any ? Qt.rect(x0 - 64, y0 - 64, x1 - x0 + 128, y1 - y0 + 128) : Qt.rect(0, 0, 0, 0);
                 }
-                readonly property bool isMenu: ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(pop) >= 0
+                readonly property bool isMenu: root.isMenuName(pop)
                 readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || btPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible
                 onAnyVisibleChanged: root.popCount += (anyVisible ? 1 : -1)
                 onPopChanged: {
                     if (pop !== "" && pop !== "spot") toneT.restart();
                     if (pop === "spot" && ui.toastScreen) spotToneT.restart();      // measured once the open animation is over (see spotToneT)
                     armed = "";
+                    subModel = [];
                     wifiPrompt = "";
                     spHoverLabel = "";
                     if (pop !== "cc") ccEdit = false;
@@ -5304,9 +5367,9 @@ Scope {
                     if (pop === name) { pop = ""; return; }
                     if (name === "spot") { spCalm = spReqCalm; spReqCalm = false; }
                     menuX = x;
-                    if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) menuDropX = x;
-                    if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) root.refreshActive();
-                    if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) menuModel = root.menuModelFor(name);
+                    if (root.isMenuName(name)) menuDropX = x;
+                    if (root.isMenuName(name)) root.refreshActive();
+                    if (root.isMenuName(name)) menuModel = root.menuModelFor(name);
                     if (name === "cal") { var d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); }
                     pop = name;
                 }
@@ -6890,7 +6953,7 @@ Scope {
                 Item {
                     id: menuPop
                     z: 10
-                    width: 260
+                    width: /^m\d+$/.test(ui.pop) ? 300 : 260
                     height: menuCol.height + 14
                     x: Math.max(6, Math.min(ui.width - width * root.barPopupScale - 6, ui.menuDropX - 4))
                     y: root.barH + 3
@@ -7003,11 +7066,12 @@ Scope {
                                 }
                                 Text {
                                     id: sc
-                                    visible: !it.isSep && it.modelData.shortcut !== undefined && it.modelData.shortcut !== ""
+                                    readonly property bool isSub: !it.isSep && it.modelData.sub !== undefined
+                                    visible: !it.isSep && (isSub || (it.modelData.shortcut !== undefined && it.modelData.shortcut !== ""))
                                     anchors.right: parent.right
                                     anchors.rightMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: it.isSep ? "" : (it.modelData.shortcut || "")
+                                    text: it.isSep ? "" : (isSub ? "\u203a" : (it.modelData.shortcut || ""))
                                     color: it.hot ? Qt.rgba(1, 1, 1, 0.8) : panelPal.fg2
                                     font.family: Fonts.forWeight(Font.Normal, "Open Runde")
                                     font.pixelSize: 12
@@ -7018,12 +7082,126 @@ Scope {
                                     anchors.fill: parent
                                     enabled: !it.isSep && !it.off
                                     hoverEnabled: true
+                                    onContainsMouseChanged: {
+                                        if (!containsMouse) return;
+                                        if (it.modelData.sub !== undefined) { ui.subY = it.y + menuCol.y; ui.subModel = it.modelData.sub; }
+                                        else ui.subModel = [];
+                                    }
                                     onClicked: {
+                                        if (it.modelData.sub !== undefined) return;
                                         if (it.modelData.confirm === true && ui.armed !== it.modelData.label) {
                                             ui.armed = it.modelData.label;
                                             return;
                                         }
                                         var run = it.modelData.run;
+                                        ui.pop = "";
+                                        if (run) run();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ═════════ submenu of a real app menu (KDE port), beside the dropdown ═════════
+                Item {
+                    id: subPop
+                    z: 11
+                    readonly property bool shown: ui.isMenu && ui.subModel.length > 0
+                    width: 280
+                    height: subCol.height + 14
+                    x: {
+                        var right = menuPop.x + menuPop.width * root.barPopupScale - 4;
+                        return (right + width * root.barPopupScale > ui.width - 6) ? menuPop.x - width * root.barPopupScale + 4 : right;
+                    }
+                    y: Math.min(menuPop.y + (ui.subY - 7) * root.barPopupScale, ui.height - height * root.barPopupScale - 6)
+                    scale: root.barPopupScale
+                    transformOrigin: Item.TopLeft
+                    opacity: shown ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 90 } }
+                    readonly property bool lead: {
+                        for (var i = 0; i < ui.subModel.length; i++) if (ui.subModel[i].checked !== undefined) return true;
+                        return false;
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 14
+                        color: root.panelDarkMode ? Qt.rgba(42 / 255, 42 / 255, 47 / 255, 0.97) : Qt.rgba(246 / 255, 246 / 255, 248 / 255, 0.97)
+                    }
+                    MenuBorder {
+                        z: 2
+                        anchors.fill: parent
+                        cornerR: 14
+                        dark: root.panelDarkMode
+                        tint: root.menuBorderColor
+                    }
+                    Column {
+                        id: subCol
+                        x: 6; y: 7
+                        width: parent.width - 12
+                        Repeater {
+                            model: ui.subModel
+                            delegate: Item {
+                                id: si
+                                required property var modelData
+                                readonly property bool isSep: modelData.kind === "sep"
+                                readonly property bool off: !isSep && modelData.disabled === true
+                                readonly property bool hot: !isSep && !off && sma.containsMouse
+                                width: subCol.width
+                                height: isSep ? 11 : 26
+                                Rectangle {
+                                    visible: si.isSep
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: 8; width: parent.width - 16; height: 1
+                                    color: panelPal.sep
+                                }
+                                Rectangle {
+                                    visible: si.hot
+                                    anchors.fill: parent
+                                    radius: 6
+                                    color: root.accent
+                                }
+                                Text {
+                                    visible: !si.isSep && si.modelData.checked === true
+                                    x: 11
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\u2713"
+                                    color: si.hot ? "white" : panelPal.fg
+                                    font.family: Fonts.forWeight(Font.Normal, "Open Runde")
+                                    font.pixelSize: 13
+                                }
+                                Text {
+                                    visible: !si.isSep
+                                    x: subPop.lead ? 28 : 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - x - 12 - (ssc.visible ? ssc.implicitWidth + 12 : 0)
+                                    elide: Text.ElideRight
+                                    text: si.isSep ? "" : si.modelData.label
+                                    color: si.hot ? "white" : (si.off ? panelPal.fg2 : panelPal.fg)
+                                    font.family: Fonts.forWeight(Font.Normal, "Open Runde")
+                                    font.pixelSize: 13
+                                }
+                                Text {
+                                    id: ssc
+                                    readonly property bool isSub: !si.isSep && si.modelData.sub !== undefined
+                                    visible: !si.isSep && (isSub || (si.modelData.shortcut || "") !== "")
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: si.isSep ? "" : (isSub ? "\u203a" : si.modelData.shortcut)
+                                    color: si.hot ? Qt.rgba(1, 1, 1, 0.8) : panelPal.fg2
+                                    font.family: Fonts.forWeight(Font.Normal, "Open Runde")
+                                    font.pixelSize: 12
+                                }
+                                MouseArea {
+                                    id: sma
+                                    anchors.fill: parent
+                                    enabled: !si.isSep && !si.off
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        if (si.modelData.sub !== undefined) { ui.subModel = si.modelData.sub; return; }   // deeper level: shown in place
+                                        var run = si.modelData.run;
                                         ui.pop = "";
                                         if (run) run();
                                     }

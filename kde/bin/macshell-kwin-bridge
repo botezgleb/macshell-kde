@@ -347,6 +347,24 @@ class Bridge(dbus.service.Object):
         except OSError as err:
             log("shortcut failed:", err)
 
+    # ── global menu: the real menus of the active app for the menu bar (see claim_appmenu) ──
+    @dbus.service.method(BUS_NAME, in_signature="i", out_signature="s")
+    def AppMenu(self, pid):
+        try:
+            return json.dumps(app_menu(self.bus, int(pid)))
+        except Exception as err:
+            log("appmenu:", err)
+            return "null"
+
+    @dbus.service.method(BUS_NAME, in_signature="ssi", out_signature="")
+    def AppMenuEvent(self, service, path, item):
+        try:
+            self.bus.get_object(service, path).Event(
+                dbus.Int32(item), "clicked", dbus.Int32(0, variant_level=1), dbus.UInt32(int(time.time()) & 0xffffffff),
+                dbus_interface="com.canonical.dbusmenu", ignore_reply=True)
+        except Exception as err:
+            log("appmenu event:", err)
+
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="b")
     def Dispatch(self, expr):
         body = translate(expr)
@@ -481,6 +499,131 @@ class KRunnerApp(dbus.service.Object):
         emit("spotlight")
 
 
+# ── global menu ──
+# KDE apps (Qt with the KDE platform theme) publish their menu bar over D-Bus (com.canonical.dbusmenu at /MenuBar/N on
+# their own bus connection) once com.canonical.AppMenu.Registrar exists; kded's appmenu module only registers that while
+# someone owns org.kde.kappmenuview (Plasma's Application Menu widget, normally). In the MacShell session the bridge
+# owns that name, and the menu bar asks AppMenu(pid) for the active window's menus. Apps started before that keep
+# their in-window menu bar until restarted. GTK / Electron / Chromium apps do not publish one: the bar's own menus stay.
+_pid_names = {}
+
+
+def _bus_name_for_pid(bus, pid):
+    dbi = dbus.Interface(bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"), "org.freedesktop.DBus")
+    n = _pid_names.get(pid)
+    if n and dbi.NameHasOwner(n):
+        return n
+    for name in dbi.ListNames():
+        if not name.startswith(":"):
+            continue
+        try:
+            p = int(dbi.GetConnectionUnixProcessID(name))
+        except dbus.DBusException:
+            continue
+        _pid_names.setdefault(p, name)
+        if p == pid:
+            _pid_names[p] = name
+            return name
+    return None
+
+
+def _menu_paths(bus, name):
+    try:
+        xml = bus.get_object(name, "/MenuBar").Introspect(dbus_interface="org.freedesktop.DBus.Introspectable", timeout=1.5)
+    except dbus.DBusException:
+        return []
+    return ["/MenuBar/" + m for m in re.findall(r'<node name="([^"]+)"', xml)]
+
+
+_SHORTCUT_SYM = {"Control": "\u2303", "Shift": "\u21e7", "Alt": "\u2325", "Super": "\u2318", "Meta": "\u2318"}
+
+
+def _clean_label(t):
+    return str(t).replace("__", "\x01").replace("_", "").replace("\x01", "_")
+
+
+def _shortcut(props):
+    sc = props.get("shortcut")
+    if not sc:
+        return ""
+    keys = [str(k) for k in sc[0]]
+    mods = "".join(_SHORTCUT_SYM.get(k, "") for k in keys[:-1])
+    key = keys[-1] if keys else ""
+    key = {"Return": "\u21a9", "Delete": "\u2326", "BackSpace": "\u232b", "Backspace": "\u232b", "Escape": "\u238b", "Tab": "\u21e5",
+           "Left": "\u2190", "Right": "\u2192", "Up": "\u2191", "Down": "\u2193", "plus": "+", "minus": "\u2212",
+           "space": "Space"}.get(key, key.upper() if len(key) == 1 else key)
+    return mods + key
+
+
+def _items(node):
+    out = []
+    for child in node[2]:
+        cid, props, kids = int(child[0]), child[1], child
+        if not bool(props.get("visible", True)):
+            continue
+        if str(props.get("type", "")) == "separator":
+            if out and out[-1].get("kind") != "sep":
+                out.append({"kind": "sep"})
+            continue
+        it = {"kind": "item", "id": cid, "label": _clean_label(props.get("label", "")), "shortcut": _shortcut(props),
+              "disabled": not bool(props.get("enabled", True))}
+        if str(props.get("toggle-type", "")) in ("checkmark", "radio"):
+            it["checked"] = int(props.get("toggle-state", 0)) == 1
+        if str(props.get("children-display", "")) == "submenu" or len(kids[2]) > 0:
+            it["sub"] = _items(kids)
+        out.append(it)
+    while out and out[-1].get("kind") == "sep":
+        out.pop()
+    return out
+
+
+def app_menu(bus, pid):
+    name = _bus_name_for_pid(bus, pid)
+    if not name:
+        return None
+    for path in _menu_paths(bus, name):
+        obj = bus.get_object(name, path)
+        dm = dbus.Interface(obj, "com.canonical.dbusmenu")
+        try:
+            _rev, root = dm.GetLayout(0, 1, dbus.Array([], signature="s"), timeout=1.5)
+            tops = [int(c[0]) for c in root[2]]
+            # menus filled when about to be shown (recent files, plugin lists...) get their entries now
+            for t in tops:
+                try:
+                    dm.AboutToShow(dbus.Int32(t), timeout=0.5)
+                except dbus.DBusException:
+                    pass
+            _rev, root = dm.GetLayout(0, -1, dbus.Array([], signature="s"), timeout=1.5)
+            # submenus that are still empty are filled on demand too (one more round, at most 40 of them)
+            empty = []
+
+            def walk(node, depth):
+                for c in node[2]:
+                    if str(c[1].get("children-display", "")) == "submenu" and len(c[2]) == 0:
+                        empty.append(int(c[0]))
+                    elif depth < 3:
+                        walk(c, depth + 1)
+            walk(root, 0)
+            if empty:
+                for e in empty[:40]:
+                    try:
+                        dm.AboutToShow(dbus.Int32(e), timeout=0.3)
+                    except dbus.DBusException:
+                        pass
+                _rev, root = dm.GetLayout(0, -1, dbus.Array([], signature="s"), timeout=1.5)
+        except dbus.DBusException:
+            continue
+        menus = [m for m in _items(root) if m.get("kind") == "item" and m.get("sub")]
+        if menus:
+            return {"service": name, "path": path, "pid": pid, "menus": menus}
+    return None
+
+
+def claim_appmenu(bus):
+    if take_name(bus, "org.kde.kappmenuview"):
+        log("global menu: owning org.kde.kappmenuview (KDE apps publish their menus)")
+
+
 def mission_control():
     """The lone Meta key: Mission Control (kde/kwin-effects/macshell_missioncontrol), as GNOME's Activities;
     Spotlight stays on Alt+Space."""
@@ -524,6 +667,7 @@ def install_standins(bus):
         keep.append(OsdStandIn(bus, "/org/kde/osdService"))
         log("standing in for plasmashell (Meta key, OSD)")
         claim_meta_key(bus)
+        claim_appmenu(bus)
     if take_name(bus, "org.kde.krunner"):
         keep.append(KRunnerStandIn(bus, "/org/kde/krunner"))
         keep.append(KRunnerApp(bus, "/App"))
