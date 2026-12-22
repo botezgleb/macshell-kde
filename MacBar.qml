@@ -353,6 +353,7 @@ Scope {
     // KDE port: menu bar status icons drawn lighter (1 = MacShell's own heavier Tahoe look)
     property real barIconWeight: 0.75
     property bool barGlass: true              // the bar strip itself is Liquid Glass (needs barStyle "liquid")
+    property bool barFeather: false           // KDE port: the soft dark fade behind a clear bar (upstream always on)
     property real barBgOpacity: 0.10          // fill of the separate "macbarbg" layer (0 = layer hidden). Must stay above the layerrule's ignore_alpha (0.05) for Hyprland to blur it
     property bool glassRealtime: false        // live-capture every window all the time; off by default now that popovers refract a screen snapshot       // keep every window capture live all the time (no wallpaper-first delay when a popover opens)
     // Animated wallpaper inside the Liquid Glass (bar, Dock, widgets, Settings): OFF by default. Off = no video decoder exists at all and the
@@ -5890,7 +5891,8 @@ Scope {
                 // Feather: when the bar is completely clear (no glass, no fill) a soft, small fade just behind it keeps the text readable.
                 Rectangle {
                     id: barFeather
-                    readonly property bool wanted: root.barEnabled && !(root.barGlass && root.liquidActive) && root.barBgOpacity <= 0.001
+                    // KDE port: off, as in macOS Tahoe the clear bar has no shade at all (the text colour follows the wallpaper: barTextDark)
+                    readonly property bool wanted: root.barFeather && root.barEnabled && !(root.barGlass && root.liquidActive) && root.barBgOpacity <= 0.001
                     visible: opacity > 0.01
                     opacity: wanted ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 200 } }
