@@ -42,7 +42,8 @@ FocusScope {
     MCHeap {
         id: heap
         anchors.fill: parent
-        anchors.topMargin: root.barCollapsed + 40
+        anchors.topMargin: (spaces.expanded ? root.thumbH + 52 : root.barCollapsed) + 40
+        onHeightChanged: Qt.callLater(() => heap.layout.forceLayout())
         anchors.bottomMargin: 110
         anchors.leftMargin: 60
         anchors.rightMargin: 60
