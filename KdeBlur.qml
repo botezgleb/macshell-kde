@@ -31,25 +31,39 @@ Item {
     readonly property bool active: onKde && enabled && target !== null && target.visible && target.opacity > 0.01
                                    && target.width > 1 && target.height > 1 && win !== null && win !== undefined
 
-    property QtObject reg: Region { item: kb.target; radius: kb.radius }
+    // The Region is created per registration as a child of the WINDOW, not of this item: glass items come and go
+    // (Loaders), and a Region destroyed with its item while the window's blur list still pointed at it crashed
+    // Quickshell. It is taken out of the list first and only destroyed a moment later.
+    Component { id: regComp; Region {} }
+    property var reg: null
     property var inWin: null
 
+    function drop() {
+        if (!inWin) return;
+        var r = reg, w = inWin;
+        inWin = null; reg = null;
+        try {
+            var l = w.kdeBlur, out = [];
+            for (var i = 0; i < l.length; i++) if (l[i] !== r) out.push(l[i]);
+            w.kdeBlur = out;
+        } catch (e) {}
+        if (r) { try { r.item = null; r.destroy(1000); } catch (e2) {} }
+    }
     function sync() {
         // (the kdeBlur check lives here, not in `active`: registering changes kdeBlur, which would re-trigger the binding)
-        var w = (active && win.kdeBlur !== undefined) ? win : null;
-        if (inWin && inWin !== w) {
-            var l = inWin.kdeBlur, out = [];
-            for (var i = 0; i < l.length; i++) if (l[i] !== reg) out.push(l[i]);
-            inWin.kdeBlur = out;
-            inWin = null;
-        }
+        var w = (active && win && win.kdeBlur !== undefined) ? win : null;
+        if (inWin && inWin !== w) drop();
         if (w && inWin !== w) {
+            reg = regComp.createObject(w, { item: kb.target, radius: kb.radius });
+            if (!reg) return;
             w.kdeBlur = w.kdeBlur.concat([reg]);
             inWin = w;
         }
     }
+    onRadiusChanged: if (reg) reg.radius = radius
+    onTargetChanged: if (reg) reg.item = target
     onActiveChanged: sync()
     onWinChanged: sync()
     Component.onCompleted: sync()
-    Component.onDestruction: { if (inWin) { var l = inWin.kdeBlur, out = []; for (var i = 0; i < l.length; i++) if (l[i] !== reg) out.push(l[i]); inWin.kdeBlur = out; } }
+    Component.onDestruction: drop()
 }

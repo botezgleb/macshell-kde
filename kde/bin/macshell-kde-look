@@ -35,6 +35,10 @@ apply)
     # Alt+Tab: one big icon per application, like Cmd+Tab
     kwset TabBox LayoutName big_icons
     kwset TabBox ApplicationsMode 1
+    # the rounded-corners effect must leave MacShell's own surfaces (class quickshell, "normal windows" to KWin) alone:
+    # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.
+    ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions)
+    case ",$ex," in *,quickshell,*) ;; *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "${ex:+$ex,}quickshell" ;; esac
     reconfigure
     ;;
 restore)

@@ -350,6 +350,8 @@ Scope {
     property bool gamingAutoActive: false
     readonly property bool gaming: gamingMode || gamingAutoActive
     property bool ccMigGame: false            // one-time: add the Game Mode tile to an existing Control Center layout
+    // KDE port: menu bar status icons drawn lighter (1 = MacShell's own heavier Tahoe look)
+    property real barIconWeight: 0.75
     property bool barGlass: true              // the bar strip itself is Liquid Glass (needs barStyle "liquid")
     property real barBgOpacity: 0.10          // fill of the separate "macbarbg" layer (0 = layer hidden). Must stay above the layerrule's ignore_alpha (0.05) for Hyprland to blur it
     property bool glassRealtime: false        // live-capture every window all the time; off by default now that popovers refract a screen snapshot       // keep every window capture live all the time (no wallpaper-first delay when a popover opens)
@@ -816,6 +818,8 @@ Scope {
         property real level: 3          // speaker / sun intensity 0..3, wifi bars 0..3, battery 0..100
         property bool flag: false       // "disabled" slash for wifi / bluetooth
         property real zoom: 1           // speaker only: scales the drawing about its centre (the bar's speaker is drawn larger)
+        property real weight: 1         // KDE port: < 1 = lighter strokes (menu bar status icons), outline bell, slimmer Wi-Fi fan
+        onWeightChanged: requestPaint()
         width: 18; height: 18
         antialiasing: true
         onKindChanged: requestPaint()
@@ -832,7 +836,7 @@ Scope {
             ctx.scale(s, s);
             ctx.strokeStyle = color;
             ctx.fillStyle = color;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.5 * gl.weight;
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
             var PI = Math.PI;
@@ -866,7 +870,7 @@ Scope {
                 ctx.save();
                 if (gl.zoom !== 1) { ctx.translate(8.9, 9); ctx.scale(gl.zoom, gl.zoom); ctx.translate(-8.9, -9); }
                 rpoly([1.4, 6.6, 4.5, 6.6, 8.3, 3.4, 8.3, 14.6, 4.5, 11.4, 1.4, 11.4], 1.1);
-                ctx.lineWidth = 1.7;
+                ctx.lineWidth = 1.7 * gl.weight;
                 if (slash || lv <= 0) {
                     ctx.beginPath(); ctx.moveTo(11.2, 6.9); ctx.lineTo(15.8, 11.1); ctx.moveTo(15.8, 6.9); ctx.lineTo(11.2, 11.1); ctx.stroke();
                 } else {
@@ -875,7 +879,7 @@ Scope {
                         ctx.beginPath(); ctx.arc(7.6, 9, 2.5 + a * 3.1, -0.72, 0.72); ctx.stroke();
                     }
                 }
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
                 ctx.restore();
             }
             var k = kind, i2;
@@ -904,7 +908,8 @@ Scope {
             } else if (k === "wifi") {
                 // Filled fan: a wedge (the dot) and two bold arcs above it, flat sharp ends with a very slight rounding
                 var wcx = 9, wcy = 15, a0 = -PI * 0.75, a1 = -PI * 0.25;
-                var wr = [[0, 3.6], [5.6, 7.7], [9.7, 11.8]];      // [inner, outer] radius per bar, bottom to top
+                var wr = gl.weight < 1 ? [[0, 3.2], [5.6, 7.2], [9.6, 11.2]]
+                                       : [[0, 3.6], [5.6, 7.7], [9.7, 11.8]];      // [inner, outer] radius per bar, bottom to top
                 for (i2 = 0; i2 < 3; i2++) {
                     ctx.globalAlpha = (i2 >= level) ? 0.3 : 1;
                     ctx.beginPath();
@@ -913,16 +918,16 @@ Scope {
                     else ctx.lineTo(wcx, wcy);
                     ctx.closePath();
                     ctx.fill();
-                    ctx.lineWidth = 0.7; ctx.lineJoin = "round"; ctx.lineCap = "round";
+                    ctx.lineWidth = 0.7 * gl.weight; ctx.lineJoin = "round"; ctx.lineCap = "round";
                     ctx.stroke();
                 }
                 ctx.globalAlpha = 1;
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
                 if (flag) line(2.5, 2.5, 15.5, 15.5);
             } else if (k === "bluetooth") {
-                ctx.lineWidth = 2.1;
+                ctx.lineWidth = 2.1 * gl.weight;
                 poly([5, 5.5, 13, 12.5, 9, 16, 9, 2, 13, 5.5, 5, 12.5], false);
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
                 if (flag) line(2.5, 2.5, 15.5, 15.5);
             } else if (k === "airplane") {
                 line(9, 1.8, 9, 16.2);
@@ -990,10 +995,10 @@ Scope {
                 circ(14.0, 9.6, 0.9); ctx.fill();
             } else if (k === "ethernet") {
                 // Apple's Ethernet symbol: <···>
-                ctx.lineWidth = 2.1;
+                ctx.lineWidth = 2.1 * gl.weight;
                 poly([5.2, 4.6, 1.6, 9, 5.2, 13.4], false);
                 poly([12.8, 4.6, 16.4, 9, 12.8, 13.4], false);
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
                 circ(6.5, 9, 1.4); ctx.fill();
                 circ(9, 9, 1.4); ctx.fill();
                 circ(11.5, 9, 1.4); ctx.fill();
@@ -1013,14 +1018,14 @@ Scope {
                 circ(5.2, 13, 2); ctx.fill();
                 circ(12.2, 11.6, 2); ctx.fill();
             } else if (k === "search") {
-                ctx.lineWidth = 2.1;
+                ctx.lineWidth = 2.1 * gl.weight;
                 circ(7.6, 7.6, 4.8); ctx.stroke();
                 line(11.2, 11.2, 15.4, 15.4);
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
             } else if (k === "cc") {
                 // two switches, as in the Tahoe menu bar: top = outline with a big knob on the left,
                 // bottom = solid pill with a darker, see-through knob on the right
-                ctx.lineWidth = 1.3;
+                ctx.lineWidth = 1.3 * gl.weight;
                 rrect(1.55, 1.55, 14.9, 5.5, 2.75); ctx.stroke();
                 circ(4.5, 4.3, 1.95); ctx.fill();
                 rrect(0.9, 10.3, 16.2, 6.8, 3.4); ctx.fill();
@@ -1029,28 +1034,28 @@ Scope {
                 circ(13.5, 13.7, 2.3); ctx.fill();
                 ctx.globalCompositeOperation = "source-over";
                 ctx.fillStyle = color;
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
             } else if (k === "volume") {
                 speaker(3, false);
             } else if (k === "bolt") {
                 poly([10, 1.5, 4.5, 10, 8.4, 10, 7.6, 16.5, 13.5, 7.6, 9.6, 7.6], true);
             } else if (k === "appstore") {
-                ctx.lineWidth = 2.3;
+                ctx.lineWidth = 2.3 * gl.weight;
                 line(10.0, 2.56, 5.5, 11.56);                       // left leg
-                ctx.lineWidth = 1.9;
+                ctx.lineWidth = 1.9 * gl.weight;
                 line(1.74, 11.56, 15.78, 11.56);                    // bar
-                ctx.lineWidth = 1.7;
+                ctx.lineWidth = 1.7 * gl.weight;
                 line(4.0, 13.47, 3.07, 15.34);                      // foot (detached below the bar)
                 // the right leg cuts a thin gap on its left side through the bar and the left leg, below where the legs cross
                 ctx.save();
                 ctx.beginPath(); ctx.rect(0, 5.6, 18, 13); ctx.clip();
                 ctx.globalCompositeOperation = "destination-out";
-                ctx.lineWidth = 2.3;
+                ctx.lineWidth = 2.3 * gl.weight;
                 line(6.9, 2.56, 13.02, 15.34);
                 ctx.restore();
-                ctx.lineWidth = 2.3;
+                ctx.lineWidth = 2.3 * gl.weight;
                 line(7.5, 2.56, 13.62, 15.34);                      // right leg
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
             } else if (k === "folder") {
                 ctx.beginPath();
                 ctx.moveTo(2.2, 13);
@@ -1123,23 +1128,23 @@ Scope {
             } else if (k === "chevR") {
                 poly([7, 3.5, 12.5, 9, 7, 14.5], false);
             } else if (k === "airplay") {          // AirPlay Audio: two open rings with a little triangle under them
-                ctx.lineWidth = 1.6;
+                ctx.lineWidth = 1.6 * gl.weight;
                 ctx.beginPath(); ctx.arc(9, 8.1, 7.1, PI * 0.80, PI * 2.20, false); ctx.stroke();
                 ctx.beginPath(); ctx.arc(9, 8.1, 3.9, PI * 0.72, PI * 2.28, false); ctx.stroke();
                 circ(9, 8.1, 1.15); ctx.fill();
                 rpoly([9, 11.3, 13.6, 16.8, 4.4, 16.8], 0.8);
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
             } else if (k === "bell") {
                 ctx.beginPath(); ctx.moveTo(3.4, 12.9);
                 ctx.bezierCurveTo(4.6, 11.8, 5.0, 10.6, 5.0, 8.2);
                 ctx.bezierCurveTo(5.0, 5.6, 6.8, 3.9, 9.0, 3.9);
                 ctx.bezierCurveTo(11.2, 3.9, 13.0, 5.6, 13.0, 8.2);
                 ctx.bezierCurveTo(13.0, 10.6, 13.4, 11.8, 14.6, 12.9);
-                ctx.closePath(); ctx.fill(); ctx.lineWidth = 1.2; ctx.stroke();
+                ctx.closePath(); if (gl.weight >= 1) ctx.fill(); ctx.lineWidth = (gl.weight >= 1 ? 1.2 : 1.35) * gl.weight; ctx.stroke();
                 line(9, 2.2, 9, 3.9);
-                ctx.lineWidth = 2;
+                ctx.lineWidth = 2 * gl.weight;
                 ctx.beginPath(); ctx.arc(9, 14.3, 1.7, 0.25, PI - 0.25); ctx.stroke();
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 1.5 * gl.weight;
             } else if (k === "close") {
                 line(5, 5, 13, 13); line(13, 5, 5, 13);
             } else if (k === "gear") {
@@ -1151,14 +1156,14 @@ Scope {
                 circ(9, 9, 5.6); ctx.stroke();
             } else if (k.indexOf("m_") === 0) {
                 // ── Apple-menu icons (drawn after the macOS ones; 18x18 grid, 1.5 px strokes) ──
-                ctx.lineWidth = 1.4;
+                ctx.lineWidth = 1.4 * gl.weight;
                 var ell = function (cx, cy, rx, ry, fill) {
                     ctx.save(); ctx.translate(cx, cy); ctx.scale(rx, ry); ctx.beginPath(); ctx.arc(0, 0, 1, 0, PI * 2); ctx.restore();
                     if (fill) ctx.fill(); else ctx.stroke();
                 };
                 if (k === "m_about") {                       // Linux penguin (Tux), outline
                     ell(9, 9.2, 4.6, 6.6, false);
-                    ctx.lineWidth = 1.1; ell(9, 11.6, 2.7, 3.5, false); ctx.lineWidth = 1.4;
+                    ctx.lineWidth = 1.1 * gl.weight; ell(9, 11.6, 2.7, 3.5, false); ctx.lineWidth = 1.4 * gl.weight;
                     circ(7.5, 6.2, 0.85); ctx.fill(); circ(10.5, 6.2, 0.85); ctx.fill();
                     poly([7.7, 7.6, 10.3, 7.6, 9, 9.1], true);
                     ell(6.1, 16.3, 2.1, 0.95, true); ell(11.9, 16.3, 2.1, 0.95, true);
@@ -1171,7 +1176,7 @@ Scope {
                     circ(9, 9, 6.7); ctx.stroke();
                     ctx.beginPath(); ctx.arc(9, 9, 6.7, 0, PI, false); ctx.closePath(); ctx.fill();
                 } else if (k === "m_restart") {              // Restart: left-pointing triangle
-                    ctx.lineWidth = 1.5;
+                    ctx.lineWidth = 1.5 * gl.weight;
                     poly([12.6, 3.6, 4.6, 9, 12.6, 14.4, 12.6, 3.6], false);
                 } else if (k === "m_power") {                // Shut Down
                     ctx.beginPath(); ctx.arc(9, 9.6, 5.8, -PI / 2 + 0.7, -PI / 2 - 0.7 + PI * 2, false); ctx.stroke();
@@ -5972,7 +5977,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "bt" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "bluetooth"; color: root.btOn && root.btConnected > 0 ? bpal.fg : bpal.fg2 }
+                            Glyph { anchors.centerIn: parent; width: 15; height: 15; weight: root.barIconWeight; kind: "bluetooth"; color: root.btOn && root.btConnected > 0 ? bpal.fg : bpal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("bt", btBtn.mapToItem(ui, 0, 0).x) }
                         }
                         // volume (opens a popover with just the volume slider)
@@ -5985,7 +5990,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "vol" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 18; height: 18; zoom: 1.1; kind: "speaker"; level: root.volLevel; color: bpal.fg }
+                            Glyph { anchors.centerIn: parent; width: 18; height: 18; zoom: 1.1; weight: root.barIconWeight; kind: "speaker"; level: root.volLevel; color: bpal.fg }
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: ui.openPop("vol", volBtn.mapToItem(ui, 0, 0).x + volBtn.width / 2)
@@ -6010,14 +6015,14 @@ Scope {
                                     x: 0.4; anchors.verticalCenter: parent.verticalCenter
                                     text: root.keyboardLayout
                                     color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Bold, bpal.fam); font.pixelSize: 12; font.weight: Font.Bold
+                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 12; font.weight: Font.Medium
                                 }
                                 Text {
                                     id: kbTxt
                                     x: 0; anchors.verticalCenter: parent.verticalCenter
                                     text: root.keyboardLayout
                                     color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Bold, bpal.fam); font.pixelSize: 12; font.weight: Font.Bold
+                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 12; font.weight: Font.Medium
                                 }
                             }
                             MouseArea {
@@ -6086,7 +6091,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "notif" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 16; height: 16; kind: "bell"; color: root.notifDnd ? bpal.fg2 : bpal.fg }
+                            Glyph { anchors.centerIn: parent; width: 16; height: 16; weight: root.barIconWeight; kind: "bell"; color: root.notifDnd ? bpal.fg2 : bpal.fg }
                             Rectangle {
                                 visible: root.notifUnread > 0 && !root.notifDnd
                                 x: parent.width / 2 + 2; y: parent.height / 2 - 8
@@ -6105,14 +6110,14 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "wifi" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 18; height: 18; kind: root.showEthernet ? "ethernet" : "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn && !root.showEthernet; color: (root.wifiOn || root.showEthernet) ? bpal.fg : bpal.fg2 }
+                            Glyph { weight: root.barIconWeight; anchors.centerIn: parent; width: 18; height: 18; kind: root.showEthernet ? "ethernet" : "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn && !root.showEthernet; color: (root.wifiOn || root.showEthernet) ? bpal.fg : bpal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("wifi", wifiBtn.mapToItem(ui, 0, 0).x) }
                         }
                         // search
                         Item {
                             visible: root.showSearch
                             width: root.showSearch ? 28 : 0; height: 28
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; kind: "search"; color: bpal.fg }
+                            Glyph { anchors.centerIn: parent; width: 15; height: 15; weight: root.barIconWeight; kind: "search"; color: bpal.fg }
                             MouseArea { anchors.fill: parent; onClicked: { if (root.launcher !== "") { ui.pop = ""; root.search(); } else ui.openPop("spot", 0); } }
                         }
                         // control center
@@ -6128,7 +6133,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "cc" ? bpal.hover : "transparent"
                             }
-                            Glyph { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; kind: "cc"; color: bpal.fg }
+                            Glyph { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; weight: root.barIconWeight; kind: "cc"; color: bpal.fg }
                             // privacy dots like macOS: orange = microphone, green = camera, purple = screen sharing / recording
                             Row {
                                 id: ccDots
