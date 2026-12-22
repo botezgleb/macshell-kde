@@ -33,6 +33,10 @@ ShellRoot {
 
         property var monData: []
         property var glassClients: []
+
+        // ── KDE port: no Hyprland here, windows come from KWin (KWinWindows.qml + kde/bin/macshell-kwin-bridge) ──
+        readonly property bool isHypr: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") !== ""
+        property var kwin: kwinWindows
         property var wallpaperMap: ({})
         readonly property string boldFontFamily: uiBoldFontLoader.status === FontLoader.Ready ? uiBoldFontLoader.name : "Open Runde Semibold"
 
@@ -240,7 +244,7 @@ ShellRoot {
         Timer {
             interval: sharedHub.geoHot ? 90 : 250
             repeat: true
-            running: (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcOk
+            running: (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcOk && sharedHub.isHypr
             triggeredOnStart: true
             onTriggered: if (!geoProc.running) geoProc.running = true
         }
@@ -307,7 +311,7 @@ ShellRoot {
             // fast (60 Hz) for 1.5 s after any window event, otherwise a relaxed 2.5 Hz check (idle CPU)
             interval: sharedHub.geoHot ? 16 : 400
             repeat: true
-            running: (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcBroken
+            running: (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcBroken && sharedHub.isHypr
             triggeredOnStart: true
             onTriggered: sharedHub.ipcPoll()
         }
@@ -336,6 +340,8 @@ ShellRoot {
                 + "  if [ -z \"$p\" ]; then f=\"$HOME/.config/hypr/hyprpaper.conf\"\n"
                 + "    [ -f \"$f\" ] && p=$(grep -E '^[[:space:]]*(path|wallpaper)[[:space:]]*=' \"$f\" | head -n1 | sed -E 's/^[^=]*=[[:space:]]*//; s/^[^,\\/]*,//')\n"
                 + "  fi\n"
+                // KDE port: Plasma's own wallpaper (when MacShell runs inside a normal Plasma session)
+                + "  [ -z \"$p\" ] && [ -f \"$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc\" ] && p=$(sed -n 's/^Image=//p' \"$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc\" | head -n1 | sed 's#^file://##')\n"
                 + "  p=$(printf %s \"$p\" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')\n"
                 + "  [ -n \"$p\" ] && out=\"wallpaper.default$(printf '\\t')$p\"\n"
                 + "fi\n"
@@ -360,6 +366,21 @@ ShellRoot {
             repeat: true
             running: sharedHub.barWantsWallpaper || sharedHub.dockWantsWallpaper || sharedHub.widgetsWantWallpaper
             onTriggered: sharedHub.refreshWallpaper()
+        }
+    }
+
+    // KDE port: window list + geometry from KWin (pushed on every change, no polling)
+    KWinWindows { id: kwinWindows; enabled: !sharedHub.isHypr }
+    Connections {
+        target: kwinWindows
+        enabled: !sharedHub.isHypr
+        function onGenerationChanged() {
+            var hadMon = sharedHub.monData.length;
+            sharedHub.monData = kwinWindows.monitors;
+            sharedHub.glassClients = kwinWindows.clients;
+            sharedHub.ipcOk = true;
+            sharedHub.geoHot = true; geoCool.restart();
+            if (!hadMon) sharedHub.refreshWallpaper();
         }
     }
 

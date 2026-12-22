@@ -1,0 +1,48 @@
+#!/bin/sh
+# MacShell KDE port: a stand-in for `hyprctl`, on PATH for the MacShell process only.
+# Answers the queries MacShell makes from the state macshell-kwin-bridge keeps, and turns dispatches into KWin actions.
+R="${XDG_RUNTIME_DIR:-/tmp}/macshell-kde"
+
+bridge() { busctl --user call org.macshell.KWinBridge / org.macshell.KWinBridge "$@" >/dev/null 2>&1; }
+state() { if [ -f "$R/$1.json" ]; then cat "$R/$1.json"; else printf '%s' "$2"; fi; }
+
+kb_json() {
+    layouts=$(kreadconfig6 --file kxkbrc --group Layout --key LayoutList 2>/dev/null)
+    [ -n "$layouts" ] || layouts=us
+    idx=$(qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.getLayout 2>/dev/null)
+    [ -n "$idx" ] || idx=0
+    printf '{"keyboards":[{"name":"kde-keyboard","main":true,"layout":"%s","active_keymap":"","active_layout_index":%s}],"mice":[]}' "$layouts" "$idx"
+}
+
+json=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -j|--json) json=1; shift ;;
+        --batch|-r|--refresh) shift ;;
+        -i|--instance) shift 2 ;;
+        *) break ;;
+    esac
+done
+
+cmd="$1"; [ $# -gt 0 ] && shift
+case "$cmd" in
+    clients)         state clients '[]' ;;
+    monitors)        state monitors '[]' ;;
+    activewindow)    state activewindow '{}' ;;
+    workspaces)      state workspaces '[]' ;;
+    activeworkspace) state activeworkspace '{"id":1,"name":"1"}' ;;
+    devices)         kb_json ;;
+    layers|binds|globalshortcuts|layouts|workspacerules) printf '[]' ;;
+    switchxkblayout)
+        # switchxkblayout <device> <index|next|prev>
+        n="$2"
+        case "$n" in
+            next) qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNextLayout >/dev/null ;;
+            prev) qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToPreviousLayout >/dev/null ;;
+            *)    qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.setLayout "$n" >/dev/null ;;
+        esac ;;
+    dispatch|eval)   bridge Dispatch s "$*" ;;
+    reload|keyword|setcursor|notify|dismissnotify|setprop) exit 0 ;;
+    version)         [ $json = 1 ] && printf '{"tag":"kwin"}' || echo "KWin (MacShell KDE stand-in)" ;;
+    *)               exit 1 ;;   # hyprpaper, plugin, ...: not available on KWin
+esac

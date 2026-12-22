@@ -1,0 +1,142 @@
+// MacShell KDE port: KWin side of the window bridge.
+// Loaded into KWin by macshell-kwin-bridge (Python). On every window / desktop / screen change it sends the
+// whole state as JSON to org.macshell.KWinBridge.Update. The JSON is shaped like `hyprctl -j clients / monitors`
+// so MacShell can read it without knowing it runs on KWin.
+
+const SVC = "org.macshell.KWinBridge", OBJ = "/", IFACE = "org.macshell.KWinBridge";
+
+function hex(w) { return "0x" + w.internalId.toString().replace(/[{}-]/g, ""); }
+
+function listed(w) {
+    if (!w || w.deleted) return false;
+    if (!(w.normalWindow || w.dialog)) return false;
+    if (w.skipTaskbar) return false;
+    return true;
+}
+
+function deskIndex(w) {
+    const ds = workspace.desktops;
+    if (w.onAllDesktops || !w.desktops || w.desktops.length === 0) return ds.indexOf(workspace.currentDesktop) + 1;
+    return ds.indexOf(w.desktops[0]) + 1;
+}
+
+function screenIndex(out) { return workspace.screens.indexOf(out); }
+
+function isMax(w) {
+    try {
+        const a = workspace.clientArea(KWin.MaximizeArea, w), g = w.frameGeometry;
+        return Math.abs(g.x - a.x) < 2 && Math.abs(g.y - a.y) < 2 && Math.abs(g.width - a.width) < 2 && Math.abs(g.height - a.height) < 2;
+    } catch (e) { return false; }
+}
+
+let focusOrder = [];   // window hex ids, most recent first
+
+function client(w) {
+    const g = w.frameGeometry, id = hex(w), d = deskIndex(w), fo = focusOrder.indexOf(id);
+    return {
+        address: id,
+        mapped: true,
+        hidden: !!w.minimized,
+        at: [Math.round(g.x), Math.round(g.y)],
+        size: [Math.round(g.width), Math.round(g.height)],
+        workspace: { id: d, name: String(d) },
+        floating: true,
+        pseudo: false,
+        monitor: screenIndex(w.output),
+        "class": w.desktopFileName || w.resourceClass || "",
+        title: w.caption || "",
+        initialClass: w.resourceClass || "",
+        initialTitle: w.caption || "",
+        pid: w.pid,
+        xwayland: !!w.x11,
+        pinned: !!w.onAllDesktops,
+        fullscreen: w.fullScreen ? 2 : (isMax(w) ? 1 : 0),
+        fullscreenClient: w.fullScreen ? 2 : 0,
+        focusHistoryID: fo < 0 ? 999 : fo,
+        // extras for the Toplevel stand-in
+        minimized: !!w.minimized,
+        desktopFile: w.desktopFileName || ""
+    };
+}
+
+function monitors() {
+    const out = [], ds = workspace.desktops, cur = ds.indexOf(workspace.currentDesktop) + 1, act = workspace.activeScreen;
+    const ss = workspace.screens;
+    for (let i = 0; i < ss.length; i++) {
+        const s = ss[i], g = s.geometry, sc = s.devicePixelRatio || 1;
+        out.push({
+            id: i, name: s.name, description: (s.manufacturer || "") + " " + (s.model || ""),
+            make: s.manufacturer || "", model: s.model || "",
+            // Hyprland reports monitor sizes in physical pixels and positions in logical ones
+            x: Math.round(g.x), y: Math.round(g.y),
+            width: Math.round(g.width * sc), height: Math.round(g.height * sc),
+            scale: sc, transform: 0, focused: s === act, disabled: false,
+            activeWorkspace: { id: cur, name: String(cur) },
+            specialWorkspace: { id: 0, name: "" },
+            reserved: [0, 0, 0, 0], refreshRate: 60
+        });
+    }
+    return out;
+}
+
+function workspaces() {
+    const ds = workspace.desktops, out = [];
+    for (let i = 0; i < ds.length; i++) {
+        let n = 0;
+        const wl = workspace.windowList();
+        for (let j = 0; j < wl.length; j++) if (listed(wl[j]) && deskIndex(wl[j]) === i + 1) n++;
+        out.push({ id: i + 1, name: ds[i].name || String(i + 1), monitor: "", windows: n });
+    }
+    return out;
+}
+
+let queued = false;
+function send() {
+    const wl = workspace.windowList(), cl = [];
+    for (let i = 0; i < wl.length; i++) if (listed(wl[i])) cl.push(client(wl[i]));
+    const a = workspace.activeWindow;
+    const state = {
+        clients: cl,
+        monitors: monitors(),
+        workspaces: workspaces(),
+        active: (a && listed(a)) ? hex(a) : "",
+        desktop: workspace.desktops.indexOf(workspace.currentDesktop) + 1
+    };
+    callDBus(SVC, OBJ, IFACE, "Update", JSON.stringify(state));
+}
+
+function hook(w) {
+    if (!w) return;
+    const s = send;
+    w.captionChanged.connect(s);
+    w.minimizedChanged.connect(s);
+    w.fullScreenChanged.connect(s);
+    w.frameGeometryChanged.connect(s);
+    w.desktopsChanged.connect(s);
+    w.outputChanged.connect(s);
+    if (w.desktopFileNameChanged) w.desktopFileNameChanged.connect(s);
+    if (w.skipTaskbarChanged) w.skipTaskbarChanged.connect(s);
+}
+
+workspace.windowAdded.connect(function (w) { hook(w); send(); });
+workspace.windowRemoved.connect(function (w) {
+    const id = hex(w), i = focusOrder.indexOf(id);
+    if (i >= 0) focusOrder.splice(i, 1);
+    send();
+});
+workspace.windowActivated.connect(function (w) {
+    if (w) {
+        const id = hex(w), i = focusOrder.indexOf(id);
+        if (i >= 0) focusOrder.splice(i, 1);
+        focusOrder.unshift(id);
+    }
+    send();
+});
+workspace.currentDesktopChanged.connect(send);
+workspace.desktopsChanged.connect(send);
+workspace.screensChanged.connect(send);
+
+const all = workspace.windowList();
+for (let i = 0; i < all.length; i++) hook(all[i]);
+if (workspace.activeWindow) focusOrder.unshift(hex(workspace.activeWindow));
+send();

@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""MacShell KDE port: window bridge between KWin and MacShell.
+
+* Loads kwin-bridge.js into KWin. That script calls Update(json) on every window / desktop / screen change.
+* Keeps the latest state in $XDG_RUNTIME_DIR/macshell-kde/*.json (read by the hyprctl stand-in) and prints it
+  as one JSON line on stdout (read by MacShell's KWinWindows object).
+* Dispatch(expr) takes the Hyprland dispatch strings MacShell sends (Lua `hl.dsp...` expressions and a few
+  `macshell:verb 0xADDR` commands of its own) and carries them out in KWin with a short one-shot script.
+"""
+import json
+import os
+import re
+import signal
+import sys
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+BUS_NAME = "org.macshell.KWinBridge"
+MAIN_SCRIPT = "macshell-kwin-bridge"
+HERE = os.path.dirname(os.path.realpath(__file__))
+JS_PATH = os.path.join(os.path.dirname(HERE), "kwin-bridge.js")
+RUN_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "macshell-kde")
+os.makedirs(RUN_DIR, exist_ok=True)
+
+
+def log(*a):
+    print("[kwin-bridge]", *a, file=sys.stderr, flush=True)
+
+
+def write_atomic(name, data):
+    p = os.path.join(RUN_DIR, name)
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(data)
+    os.replace(tmp, p)
+
+
+def js_str(s):
+    return json.dumps(s)
+
+
+# ── one-shot actions ──────────────────────────────────────────────────────────
+JS_HEAD = """
+function hexf(w) { return "0x" + w.internalId.toString().replace(/[{}-]/g, ""); }
+function byAddr(a) { const l = workspace.windowList(); for (let i = 0; i < l.length; i++) if (hexf(l[i]) === a) return l[i]; return null; }
+function byClass(c) {
+    c = c.toLowerCase(); const l = workspace.windowList();
+    for (let i = 0; i < l.length; i++) {
+        const w = l[i];
+        if ((w.desktopFileName || "").toLowerCase() === c || (w.resourceClass || "").toLowerCase() === c) return w;
+    }
+    return null;
+}
+function show(w) { if (!w) return; if (w.minimized) w.minimized = false; workspace.activeWindow = w; }
+"""
+
+
+def target_js(addr):
+    if addr:
+        return "const T = byAddr(%s);\n" % js_str(addr)
+    return "const T = workspace.activeWindow;\n"
+
+
+def translate(expr):
+    """Hyprland dispatch / eval string -> JS body (or None when there is nothing to do on KWin)."""
+    e = expr.strip()
+
+    m = re.match(r"^macshell:(\w+)\s*(0x[0-9a-fA-F]+)?\s*(\S*)$", e)
+    if m:
+        verb, addr, arg = m.group(1), m.group(2) or "", m.group(3)
+        body = target_js(addr) + "if (T) {\n"
+        body += {
+            "activate": "show(T);",
+            "close": "T.closeWindow();",
+            "minimize": "T.minimized = true;",
+            "unminimize": "show(T);",
+            "setminimized": "T.minimized = %s;" % ("true" if arg in ("1", "true") else "false"),
+            "togglemin": "if (T.minimized || workspace.activeWindow !== T) show(T); else T.minimized = true;",
+            "fullscreen": "T.fullScreen = !T.fullScreen;",
+            "maximize": "workspace.activeWindow = T; workspace.slotWindowMaximize();",
+        }.get(verb, "")
+        return body + "\n}"
+
+    if re.match(r"^(hl\.dsp\.exit\(\)|exit)$", e):
+        return "EXIT"
+
+    addr = ""
+    am = re.search(r"address:(0x[0-9a-fA-F]+)", e)
+    if am:
+        addr = am.group(1)
+
+    parts = []
+    # switcher: focus({ workspace = "N" }) then focus({ window = ... })
+    for wm in re.finditer(r"focus\(\{\s*workspace\s*=\s*\"([^\"]+)\"", e):
+        ws = wm.group(1)
+        if re.match(r"^[er]?\+1$", ws):
+            parts.append("workspace.slotSwitchDesktopNext();")
+        elif re.match(r"^[er]?-1$", ws):
+            parts.append("workspace.slotSwitchDesktopPrevious();")
+        elif ws.isdigit():
+            parts.append("{ const d = workspace.desktops[%d]; if (d) workspace.currentDesktop = d; }" % (int(ws) - 1))
+    fw = re.search(r"focus\(\{\s*window\s*=\s*\"([^\"]+)\"", e)
+    if fw:
+        sel = fw.group(1)
+        if sel.startswith("address:"):
+            parts.append("show(byAddr(%s));" % js_str(sel[8:]))
+        elif sel.startswith("class:"):
+            cls = re.sub(r"^class:\^?\(?|\)?\$?$", "", sel)
+            parts.append("show(byClass(%s));" % js_str(cls))
+    lf = re.match(r"^focuswindow\s+address:(0x[0-9a-fA-F]+)", e)
+    if lf:
+        parts.append("show(byAddr(%s));" % js_str(lf.group(1)))
+    if parts:
+        return "\n".join(parts)
+
+    t = target_js(addr) + "if (T) {\n%s\n}"
+    if "window.close" in e or e == "killactive":
+        return t % "T.closeWindow();"
+    if "window.fullscreen" in e:
+        if 'mode = "maximized"' in e:
+            return t % "workspace.activeWindow = T; workspace.slotWindowMaximize();"
+        return t % "T.fullScreen = !T.fullScreen;"
+    if "window.move" in e:
+        if "special:minimized" in e or "special:hidden" in e:
+            return t % "T.minimized = true;"
+        if re.search(r'workspace\s*=\s*"\+1"', e):
+            return t % "workspace.activeWindow = T; workspace.slotWindowToNextDesktop();"
+        if re.search(r'workspace\s*=\s*"-1"', e):
+            return t % "workspace.activeWindow = T; workspace.slotWindowToPreviousDesktop();"
+        if re.search(r'monitor\s*=\s*"\+1"', e):
+            return t % "workspace.activeWindow = T; workspace.slotWindowToNextScreen();"
+        if 'direction = "left"' in e:
+            return t % "workspace.activeWindow = T; workspace.slotWindowQuickTileLeft();"
+        if 'direction = "right"' in e:
+            return t % "workspace.activeWindow = T; workspace.slotWindowQuickTileRight();"
+        return None
+    if "toggle_special" in e:
+        return ("const l = workspace.windowList();\n"
+                "for (let i = 0; i < l.length; i++) if (l[i].minimized && (l[i].normalWindow || l[i].dialog)) l[i].minimized = false;")
+    if "window.center" in e:
+        return t % ("const a = workspace.clientArea(KWin.PlacementArea, T), g = T.frameGeometry;\n"
+                    "T.frameGeometry = { x: a.x + (a.width - g.width) / 2, y: a.y + (a.height - g.height) / 2, width: g.width, height: g.height };")
+    if "window.pin" in e:
+        return t % "T.onAllDesktops = !T.onAllDesktops;"
+    rm = re.search(r"window\.resize\(\{\s*x\s*=\s*(-?\d+),\s*y\s*=\s*(-?\d+),\s*relative", e)
+    if rm:
+        dx, dy = int(rm.group(1)), int(rm.group(2))
+        return t % ("const g = T.frameGeometry;\n"
+                    "T.frameGeometry = { x: g.x, y: g.y, width: Math.max(200, g.width + %d), height: Math.max(120, g.height + %d) };" % (dx, dy))
+    return None
+
+
+class Bridge(dbus.service.Object):
+    def __init__(self, bus):
+        self.bus = bus
+        self.state = None
+        self.n = 0
+        dbus.service.Object.__init__(self, dbus.service.BusName(BUS_NAME, bus,
+                                     allow_replacement=True, replace_existing=True, do_not_queue=True), "/")
+
+    def scripting(self):
+        return dbus.Interface(self.bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting")
+
+    def run_script(self, path, name):
+        sc = self.scripting()
+        if sc.isScriptLoaded(name):
+            sc.unloadScript(name)
+        sid = int(self.bus.call_blocking("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
+                                         "loadScript", "ss", [path, name]))
+        if sid < 0:
+            log("loadScript failed for", name)
+            return False
+        obj = self.bus.get_object("org.kde.KWin", "/Scripting/Script%d" % sid)
+        dbus.Interface(obj, "org.kde.kwin.Script").run()
+        return True
+
+    def start(self):
+        if not self.run_script(JS_PATH, MAIN_SCRIPT):
+            sys.exit(1)
+
+    def stop(self):
+        try:
+            self.scripting().unloadScript(MAIN_SCRIPT)
+        except Exception:
+            pass
+
+    def oneshot(self, body):
+        self.n += 1
+        name = "macshell-act-%d" % self.n
+        path = os.path.join(RUN_DIR, name + ".js")
+        with open(path, "w") as f:
+            f.write(JS_HEAD + "\n" + body + "\n")
+        try:
+            self.run_script(path, name)
+        except Exception as err:
+            log("action failed:", err)
+
+        def cleanup():
+            try:
+                self.scripting().unloadScript(name)
+            except Exception:
+                pass
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            return False
+        GLib.timeout_add(1500, cleanup)
+
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    def Update(self, data):
+        try:
+            st = json.loads(data)
+        except ValueError:
+            return
+        self.state = st
+        cl = st.get("clients", [])
+        active = st.get("active", "")
+        aw = next((c for c in cl if c.get("address") == active), None)
+        write_atomic("clients.json", json.dumps(cl))
+        write_atomic("monitors.json", json.dumps(st.get("monitors", [])))
+        write_atomic("workspaces.json", json.dumps(st.get("workspaces", [])))
+        write_atomic("activewindow.json", json.dumps(aw or {}))
+        d = st.get("desktop", 1)
+        write_atomic("activeworkspace.json", json.dumps({"id": d, "name": str(d)}))
+        try:
+            sys.stdout.write(data + "\n")
+            sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            pass
+
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="b")
+    def Dispatch(self, expr):
+        body = translate(expr)
+        if body is None:
+            log("ignored:", expr)
+            return False
+        if body == "EXIT":
+            try:
+                sd = self.bus.get_object("org.kde.Shutdown", "/Shutdown")
+                dbus.Interface(sd, "org.kde.Shutdown").logout()
+            except Exception as err:
+                log("logout failed:", err)
+            return True
+        self.oneshot(body)
+        return True
+
+
+def main():
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    br = Bridge(bus)
+    loop = GLib.MainLoop()
+
+    def quit_(*_):
+        br.stop()
+        loop.quit()
+    bus.add_signal_receiver(lambda name: quit_() if name == BUS_NAME else None,
+                            signal_name="NameLost", dbus_interface="org.freedesktop.DBus")
+    try:
+        from gi.repository import GLibUnix
+        add = GLibUnix.signal_add
+    except ImportError:
+        add = GLib.unix_signal_add
+    add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_)
+    add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_)
+    br.start()
+    log("running, state in", RUN_DIR)
+    loop.run()
+
+
+if __name__ == "__main__":
+    main()

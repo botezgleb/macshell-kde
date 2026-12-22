@@ -17,6 +17,8 @@ import "Fonts.js" as Fonts
 Scope {
     id: root
     property var hub: null
+    // KDE port: KWin window list stand-in when not on Hyprland (see KWinWindows.qml)
+    readonly property var tlm: (hub && hub.kwin && !hub.isHypr) ? hub.kwin : ToplevelManager
     readonly property var dock: hub ? hub.dock : null
     readonly property var bar: hub ? hub.bar : null
     readonly property string fam: dock ? dock.fontFamily : "Open Runde"
@@ -30,7 +32,7 @@ Scope {
     // the focused window, straight from the geometry feed the glass already uses
     readonly property var clients: hub ? (hub.glassClients || []) : []
     // which window has focus, from the same toplevel manager the menu bar uses
-    readonly property var activeTl: ToplevelManager.activeToplevel
+    readonly property var activeTl: tlm.activeToplevel
     readonly property string activeAddr: {
         if (!activeTl) return "";
         var ts = Hyprland.toplevels.values;

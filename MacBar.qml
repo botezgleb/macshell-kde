@@ -85,6 +85,8 @@ Scope {
 
     // shared helpers from shell.qml (window geometry poller, wallpaper lookup)
     property var hub: null
+    // KDE port: KWin window list stand-in when not on Hyprland (see KWinWindows.qml)
+    readonly property var tlm: (hub && hub.kwin && !hub.isHypr) ? hub.kwin : ToplevelManager
     // true while a screen recording / screen share runs: the glass's live window captures sit out (see shell.qml: hub.captureQuiet)
     readonly property bool captureQuiet: hub ? hub.captureQuiet : recording
     // windows opening / closing: the glass's live captures pause (it keeps its last frame; the source stays attached) - see shell.qml: hub.glassHold
@@ -2203,7 +2205,7 @@ Scope {
         if (!e && DesktopEntries.heuristicLookup) e = DesktopEntries.heuristicLookup(appId);
         return e;
     }
-    readonly property var activeTl: ToplevelManager.activeToplevel
+    readonly property var activeTl: tlm.activeToplevel
     readonly property string activeAppId: activeTl ? (activeTl.appId || "") : ""
     readonly property string appName: {
         if (activeAppId === "") return I18n.tr("Desktop");
@@ -3142,7 +3144,7 @@ Scope {
         sh("for c in emote bemoji smile rofimoji wofi-emoji; do command -v $c >/dev/null 2>&1 && exec $c; done");
     }
     function quitActive() {
-        var tls = ToplevelManager.toplevels.values, mine = [];
+        var tls = tlm.toplevels.values, mine = [];
         for (var i = 0; i < tls.length; i++) if (tls[i].appId === activeAppId) mine.push(tls[i]);
         var go = function () { for (var j = 0; j < mine.length; j++) { try { if (mine[j]) mine[j].close(); } catch (err) { } } };
         if (hub && hub.closeQuietly) hub.closeQuietly(go); else go();     // live captures pause for a moment first
@@ -3784,7 +3786,7 @@ Scope {
                 }
                 m.push(mi("Show Hidden Windows", "", disp('hl.dsp.workspace.toggle_special("hidden")')));
                 m.push(mi("Show Minimized Windows", "", disp('hl.dsp.workspace.toggle_special("minimized")')));
-                var tls = ToplevelManager.toplevels.values;
+                var tls = tlm.toplevels.values;
                 if (tls.length > 0) m.push(msep());
                 for (i = 0; i < tls.length && i < 8; i++) {
                     (function (w) {
@@ -4894,7 +4896,7 @@ Scope {
         return p !== "" ? p : root.iconSrc("");
     }
     function swBuild() {
-        var vals = ToplevelManager.toplevels.values, all = [];
+        var vals = tlm.toplevels.values, all = [];
         for (var i = 0; i < vals.length; i++) all.push(vals[i]);
         var order = [];
         if (root.activeTl && all.indexOf(root.activeTl) >= 0) order.push(root.activeTl);       // the app you are in comes first

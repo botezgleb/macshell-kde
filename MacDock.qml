@@ -36,6 +36,8 @@ Scope {
 
     // shared helpers from shell.qml (window geometry poller, wallpaper lookup)
     property var hub: null
+    // KDE port: KWin window list stand-in when not on Hyprland (see KWinWindows.qml)
+    readonly property var tlm: (hub && hub.kwin && !hub.isHypr) ? hub.kwin : ToplevelManager
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
     property bool settingsEnabled: true  // false = keep the System Settings window closed
     property bool desktopIcons: true     // show files, folders and .desktop shortcuts from the XDG Desktop directory
@@ -4483,7 +4485,7 @@ Scope {
     function appOf(tl) { return (tl.appId === "org.quickshell" && tl.title === "Clock") ? "macshell-clock" : tl.appId; }
     function windowsFor(key) {
         var out = [];
-        var tls = ToplevelManager.toplevels.values;
+        var tls = tlm.toplevels.values;
         for (var i = 0; i < tls.length; i++) {
             if (tls[i].appId && keyOf(appOf(tls[i])) === key) out.push(tls[i]);
         }
@@ -4636,7 +4638,7 @@ Scope {
     }
 
     function rebuild() {
-        var tls = ToplevelManager.toplevels.values;
+        var tls = tlm.toplevels.values;
         var running = {};
         var runOrder = [];
         for (var i = 0; i < tls.length; i++) {
@@ -4950,7 +4952,7 @@ Scope {
     }
 
     Connections {
-        target: ToplevelManager.toplevels
+        target: tlm.toplevels
         function onValuesChanged() { root.rebuild(); settle.restart(); tickDebounce.restart(); }
     }
     Connections {
