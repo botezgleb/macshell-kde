@@ -884,5 +884,8 @@ Scope {
         target: "widgets"
         function refresh(): void { root.refresh(); }
         function edit(on: bool): void { root.editing = on; }
+        // place a widget in the first free slot: type weather | calendar | clock | player, style liquid | normal | light | dark,
+        // size small | medium | large
+        function add(type: string, style: string, size: string): bool { return root.addWidget(type, style, size, ""); }
     }
 }

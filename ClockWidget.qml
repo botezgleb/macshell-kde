@@ -3,6 +3,7 @@
  // sizes: Small 168x168 · Medium 358x168 · Large 358x354
 
 import QtQuick
+import Quickshell.Io
 import QtQuick.Effects
 import "Fonts.js" as Fonts
 
@@ -22,7 +23,23 @@ Item {
 
     // City label supplied by the widget host.
     // Riyadh = RIY, Dubai = DXB, London = LON, New York = NYC.
-    property string cityCode: "RIY"
+    // Default: the system time zone's city (Europe/Moscow -> MOS, America/New_York -> NEW), as the macOS widget labels the
+    // local clock with its city. (Upstream had "RIY" hard-coded.)
+    property string cityCode: tzCode
+    property string tzCode: ""
+    Process {
+        running: true
+        command: ["sh", "-c", "timedatectl show -p Timezone --value 2>/dev/null || readlink /etc/localtime"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var tz = String(text).trim().split("/").pop().replace(/_/g, " ");
+                var codes = { "New York": "NYC", "Los Angeles": "LAX", "San Francisco": "SFO", "London": "LON", "Moscow": "MOW",
+                              "Kiev": "KYI", "Kyiv": "KYI", "Chisinau": "KIV", "Bucharest": "BUH", "Berlin": "BER", "Paris": "PAR",
+                              "Dubai": "DXB", "Riyadh": "RIY", "Tokyo": "TYO", "Helsinki": "HEL" };
+                w.tzCode = codes[tz] || tz.replace(/ /g, "").slice(0, 3).toUpperCase();
+            }
+        }
+    }
 
     // Liquid Glass inputs shared with Weather / Calendar.
     property bool glassReady: false
