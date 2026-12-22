@@ -546,7 +546,8 @@ Scope {
         property string wg: ""          // a menu-bar glyph (WGlyph.qml) instead of the hand-drawn kinds below
         property color c1: "#4FA8FF"
         property color c2: "#0A6CFF"
-        width: 24; height: 24; radius: 6
+        property real s: 1              // KDE port: scale (the page header draws it large); vector parts stay sharp
+        width: 24 * s; height: 24 * s; radius: 6 * s
         gradient: Gradient {
             GradientStop { position: 0.0; color: gl.c1 }
             GradientStop { position: 1.0; color: gl.c2 }
@@ -554,10 +555,11 @@ Scope {
         border.width: 1
         border.color: Qt.rgba(0, 0, 0, 0.14)
 
-        WGlyph { visible: gl.wg !== ""; anchors.centerIn: parent; width: 16; height: 16; kind: gl.wg; color: "white" }
+        WGlyph { visible: gl.wg !== ""; anchors.centerIn: parent; width: 16 * gl.s; height: 16 * gl.s; kind: gl.wg; color: "white" }
         Item {
             anchors.centerIn: parent
             width: 16; height: 16
+            scale: gl.s
             visible: gl.wg === ""
 
             // dock
@@ -730,6 +732,32 @@ Scope {
             { id: "about",      sec: 7, name: "About",           glyph: "about",    c1: "#A7A7AD", c2: "#7C7C82", keys: "version reset config folder macdock macbar macshell" }
         ]
 
+        // the line under each page's title in its header card
+        readonly property var paneDesc: ({
+            wifi: "Join wireless networks and see which one you are connected to.",
+            bluetooth: "Connect headphones, keyboards, mice and other Bluetooth devices.",
+            network: "Wired connections, VPNs and the details of your current network.",
+            general: "Manage your overall setup: language, which parts of the shell run, and updates.",
+            appearance: "Light or dark, accent colour, Liquid Glass and the font used across the shell.",
+            wallpaper: "Choose the picture or video on your desktop and lock screen.",
+            displays: "Brightness, Night Shift and how your screens are arranged.",
+            battery: "Charge, power profiles and what happens on battery.",
+            dock: "Size, magnification and behaviour of the Dock, and the icons on your desktop.",
+            menubar: "What the menu bar shows: clock, battery, status icons and Spotlight.",
+            controlcenter: "Pick and arrange the controls shown in Control Center.",
+            widgets: "Add, arrange and set up the widgets on your desktop.",
+            notifications: "Banners, alerts and Do Not Disturb for your apps.",
+            sound: "Output and input devices, volume and interface sounds.",
+            focus: "Silence notifications and keep your computer awake when you need it.",
+            lockscreen: "What the lock screen shows and when your computer locks.",
+            users: "Your account name and picture.",
+            keyboard: "Key repeat, layouts and typing.",
+            mouse: "Pointer speed and scrolling.",
+            trackpad: "Tap to click, scrolling and gestures.",
+            apps: "The apps kept in the Dock.",
+            about: "Version, configuration files and resetting the shell."
+        })
+
         readonly property var filtered: {
             var q = query.trim().toLowerCase();
             var out = [];
@@ -848,7 +876,9 @@ Scope {
             readonly property color sidebar: dark ? "#292929" : "#E9E9EC"
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
             readonly property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
-            readonly property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, 0.55) : Qt.rgba(0.94, 0.94, 0.96, 0.60)
+            // KDE port: opaque (a plain Qt window gets no blur from KWin here, so the translucent pane showed the windows behind sharply)
+            readonly property color sidebarGlass: root.onKde ? (dark ? Qt.rgba(0.165, 0.165, 0.172, 1) : Qt.rgba(0.93, 0.93, 0.95, 1))
+                                                             : (dark ? Qt.rgba(0.17, 0.17, 0.18, 0.55) : Qt.rgba(0.94, 0.94, 0.96, 0.60))
             readonly property color card: dark ? "#2B2B2D" : "#FFFFFF"
             readonly property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.12)
             readonly property color windowBorder: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22)
@@ -882,7 +912,7 @@ Scope {
             // drawn at a scaled size: the whole window content shrinks with the UI scale, the window itself shrinks to match
             width: parent.width / root.uiS; height: parent.height / root.uiS
             scale: root.uiS; transformOrigin: Item.TopLeft
-            radius: 12
+            radius: 22                  // macOS Tahoe's big window corners (was 12)
             color: "transparent"        // the sidebar is translucent (blur of what is behind the window), the pages are opaque
             border.width: 1
             border.color: pal.edgeOuter
@@ -949,9 +979,9 @@ Scope {
             Rectangle {
                 x: sidebar.x + sidebar.width; y: 1
                 width: parent.width - x - 1; height: parent.height - 2
-                radius: 11
+                radius: frame.radius - 1
                 color: pal.contentSolid
-                Rectangle { anchors.left: parent.left; width: 12; height: parent.height; color: parent.color }
+                Rectangle { anchors.left: parent.left; width: frame.radius; height: parent.height; color: parent.color }
             }
 
             // Native Wayland resize handles for this frameless window.
@@ -984,7 +1014,7 @@ Scope {
                 x: sidebar.floating ? 8 : 1; y: sidebar.floating ? 8 : 1
                 width: sidebar.floating ? 224 : 232
                 height: parent.height - (sidebar.floating ? 16 : 2)
-                radius: sidebar.floating ? 18 : 11
+                radius: sidebar.floating ? 18 : frame.radius - 1
                 // frosted: a translucent pane over Hyprland's blur of what's behind the window (no Liquid Glass shader)
                 color: sidebar.floating ? (pal.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.35)) : "transparent"
                 border.width: sidebar.floating ? 1 : 0
@@ -1132,13 +1162,14 @@ Scope {
                     x: 12; y: 50
                     width: parent.width - 24
                     height: 28
-                    radius: 7
+                    radius: height / 2          // macOS 26: a capsule
                     color: pal.field
+                    border.width: 1; border.color: pal.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)
 
                     Rectangle {   // focus ring
                         anchors.fill: parent
                         anchors.margins: -2
-                        radius: 9
+                        radius: height / 2
                         color: "transparent"
                         border.width: 3
                         border.color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.5)
@@ -1214,7 +1245,20 @@ Scope {
                         id: acctPic
                         x: 6; anchors.verticalCenter: parent.verticalCenter; width: 38; height: 38
                         Item { id: acctMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: width / 2; color: "black" } }
-                        Rectangle { anchors.fill: parent; radius: width / 2; color: pal.ctrl }
+                        // no ~/.face: the initial on a grey gradient disc, as macOS shows an account without a picture
+                        Rectangle {
+                            anchors.fill: parent; radius: width / 2
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#A2A2A8" }
+                                GradientStop { position: 1.0; color: "#6E6E74" }
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: String(root.userName || "?").charAt(0).toUpperCase()
+                                color: "white"
+                                font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 17; font.weight: Font.DemiBold
+                            }
+                        }
                         Image {
                             anchors.fill: parent; source: "file://" + Quickshell.env("HOME") + "/.face"; sourceSize: Qt.size(96, 96)
                             fillMode: Image.PreserveAspectCrop; cache: false
@@ -1424,6 +1468,9 @@ Scope {
                 Text {
                     x: 90
                     anchors.verticalCenter: parent.verticalCenter
+                    // macOS: the page's name sits in its header card; the toolbar shows it once the header has scrolled away
+                    opacity: flick.contentY > paneHead.height - 20 ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
                     text: I18n.tr(prefsWindow.panes[prefsWindow.cur].name)
                     color: pal.text
                     font.family: root.fontForWeight(Font.DemiBold, pal.fam)
@@ -1440,17 +1487,60 @@ Scope {
                 width: parent.width - sidebar.x - sidebar.width - 2
                 height: parent.height - 2
                 contentWidth: width
-                contentHeight: paneLoader.height + 36 + 52
+                contentHeight: paneLoader.y + paneLoader.height + 36
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
 
+                // page header, as in macOS System Settings: the pane's icon large, its name and what it is for
+                Rectangle {
+                    id: paneHead
+                    readonly property var p: prefsWindow.panes[prefsWindow.cur]
+                    x: 22; y: 58
+                    width: flick.width - 44
+                    height: headCol.implicitHeight + 40
+                    radius: 14
+                    color: pal.card
+                    border.width: 1; border.color: pal.cardBorder
+                    Column {
+                        id: headCol
+                        x: 20; width: parent.width - 40
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        SGlyph {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            s: 2.7
+                            fam: pal.fam
+                            kind: paneHead.p.glyph || ""
+                            wg: paneHead.p.wg || ""
+                            c1: paneHead.p.c1; c2: paneHead.p.c2
+                            radius: 15
+                        }
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: I18n.tr(paneHead.p.name)
+                            color: pal.text
+                            font.family: root.fontForWeight(Font.Bold, pal.fam); font.pixelSize: 22; font.weight: Font.Bold
+                        }
+                        Text {
+                            width: parent.width
+                            visible: text !== ""
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            text: I18n.tr(prefsWindow.paneDesc[paneHead.p.id] || "")
+                            color: pal.text2
+                            font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 13
+                            lineHeight: 1.1
+                        }
+                    }
+                }
                 Loader {
                     id: paneLoader
                     // nothing of Settings stays built while the window is closed
                     active: prefsWindow.visible
                     x: 22
-                    y: 58
+                    y: paneHead.y + paneHead.height + 14
                     width: flick.width - 44
                     sourceComponent: ({
                         wifi: paneWifi, bluetooth: paneBt, network: paneNetwork, battery: paneBattery,
