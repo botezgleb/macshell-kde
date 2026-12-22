@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [ { "Name": "MacShell KDE port" } ],
+        "Category": "Window Management",
+        "Description": "macOS-style Mission Control: the current desktop's windows spread out, a Spaces bar on top (MacShell KDE port)",
+        "EnabledByDefault": false,
+        "Id": "macshell_missioncontrol",
+        "License": "GPL",
+        "Name": "Mission Control (MacShell)"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "declarativescript"
+}

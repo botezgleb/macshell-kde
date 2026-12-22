@@ -72,6 +72,14 @@ apply)
     # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.
     ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions)
     case ",$ex," in *,quickshell,*) ;; *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "${ex:+$ex,}quickshell" ;; esac
+    # Mission Control (kde/kwin-effects/macshell_missioncontrol) in place of KDE's Overview: Meta+W, 3/4-finger swipe up
+    mkdir -p "$HOME/.local/share/kwin/effects"
+    ln -sfn "$(dirname "$(readlink -f "$0")")/../kwin-effects/macshell_missioncontrol" "$HOME/.local/share/kwin/effects/macshell_missioncontrol"
+    if [ -e "$HOME/.local/share/kwin/effects/macshell_missioncontrol/metadata.json" ]; then
+        grep -q '^overview=' "$ST/kwin.saved" 2>/dev/null || echo "overview=$(kreadconfig6 --file kwinrc --group Plugins --key overviewEnabled)" >> "$ST/kwin.saved"
+        kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled false
+        kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled true
+    fi
     reconfigure
     ;;
 restore)
@@ -94,6 +102,10 @@ restore)
         if [ -f "$ST/gtk4.css.saved" ]; then cp -f "$ST/gtk4.css.saved" "$HOME/.config/gtk-4.0/gtk.css"; else echo "@import 'colors.css';" > "$HOME/.config/gtk-4.0/gtk.css"; fi
     fi
     rm -f "$MARK"
+    kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled false
+    if grep -q '^overview=' "$ST/kwin.saved"; then
+        o=$(get overview); [ -n "$o" ] && kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled "$o" || kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled --delete
+    fi
     reconfigure
     ;;
 *)
