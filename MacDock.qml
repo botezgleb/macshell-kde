@@ -4869,6 +4869,7 @@ Scope {
     property bool refreshPending: false
 
     function refreshBusy() {
+        if (kdeWin) { computeBusyKde(); return; }
         if (monProc.running || clientProc.running) { refreshPending = true; return; }
         monProc.running = true;
     }
@@ -4918,6 +4919,35 @@ Scope {
         function onRawEvent(event) { busyDebounce.restart(); tickDebounce.restart(); }
     }
     Timer { id: busyDebounce; interval: 120; onTriggered: root.refreshBusy() }
+
+    // ── KDE port: smart hide from KWin's window list ──
+    // Hyprland's rule ("a tiled window on this monitor") means nothing on KWin, where every window floats. Here the Dock
+    // hides when a visible window on the current desktop reaches into the Dock's strip at the bottom of the screen,
+    // like macOS with "automatically hide" for windows that overlap it.
+    readonly property var kdeWin: (hub && hub.kwin && hub.isHypr === false) ? hub.kwin : null
+    Connections {
+        target: root.kdeWin
+        function onGenerationChanged() { if (!kdeBusyT.running) kdeBusyT.start(); }
+    }
+    Timer { id: kdeBusyT; interval: 90; onTriggered: root.computeBusyKde() }
+    function computeBusyKde() {
+        if (!kdeWin) return;
+        var mons = kdeWin.monitors || [], cl = kdeWin.clients || [], busy = {}, changed = false;
+        var strip = bgHeight + margin * 2;
+        for (var m = 0; m < mons.length; m++) {
+            var mon = mons[m], sc = mon.scale || 1, mh = mon.height / sc, mw = mon.width / sc;
+            var top = mon.y + mh - strip, wsId = mon.activeWorkspace ? mon.activeWorkspace.id : -1;
+            for (var c = 0; c < cl.length; c++) {
+                var w = cl[c];
+                if (!w.mapped || w.hidden || w.monitor !== mon.id) continue;
+                if (!w.pinned && w.workspace && w.workspace.id !== wsId) continue;
+                if (w.at[1] + w.size[1] > top + 1 && w.at[0] < mon.x + mw && w.at[0] + w.size[0] > mon.x) { busy[mon.name] = true; break; }
+            }
+        }
+        for (var k in busy) if (busyMonitors[k] !== true) changed = true;
+        for (var q in busyMonitors) if (busy[q] !== true) changed = true;
+        if (changed) busyMonitors = busy;
+    }
 
     // The Settings window has to be floating from its FIRST frame, otherwise Hyprland tiles it full size and it only jumps to
     // floating afterwards (the float dispatches below can only run once the window is mapped). A static window rule is applied

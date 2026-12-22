@@ -37,6 +37,7 @@ ShellRoot {
         // ── KDE port: no Hyprland here, windows come from KWin (KWinWindows.qml + kde/bin/macshell-kwin-bridge) ──
         readonly property bool isHypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         property var kwin: kwinWindows
+        property string kdeMonKey: ""
         property var wallpaperMap: ({})
         readonly property string boldFontFamily: uiBoldFontLoader.status === FontLoader.Ready ? uiBoldFontLoader.name : "Open Runde Semibold"
 
@@ -375,12 +376,17 @@ ShellRoot {
         target: kwinWindows
         enabled: !sharedHub.isHypr
         function onGenerationChanged() {
-            var hadMon = sharedHub.monData.length;
-            sharedHub.monData = kwinWindows.monitors;
-            sharedHub.glassClients = kwinWindows.clients;
+            // Monitors only when they really changed: every change re-syncs each glass backdrop.
+            // glassClients stays empty: KWin offers no window capture, so the glass has no windows to draw,
+            // and feeding it geometry 60x a second while a window is dragged made everything stutter.
+            var mk = JSON.stringify(kwinWindows.monitors);
+            if (mk !== sharedHub.kdeMonKey) {
+                var hadMon = sharedHub.monData.length;
+                sharedHub.kdeMonKey = mk;
+                sharedHub.monData = kwinWindows.monitors;
+                if (!hadMon) sharedHub.refreshWallpaper();
+            }
             sharedHub.ipcOk = true;
-            sharedHub.geoHot = true; geoCool.restart();
-            if (!hadMon) sharedHub.refreshWallpaper();
         }
     }
 

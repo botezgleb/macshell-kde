@@ -48,7 +48,7 @@ Scope {
         o.setMinimized = function (b) { kw.dispatch("setminimized", addr, b ? 1 : 0); };
         o.setMaximized = function (b) { if (!!b !== o.maximized) kw.dispatch("maximize", addr); };
         o.setFullscreen = function (b) { if (!!b !== o.fullscreen) kw.dispatch("fullscreen", addr); };
-        o.wayland = o;      // code that maps Hyprland toplevels to their wayland handle gets the same object back
+        // no wayland handle: nothing can be captured on KWin (a non-QObject here made ScreencopyView complain)
         return o;
     }
 

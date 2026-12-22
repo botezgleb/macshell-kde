@@ -8,9 +8,11 @@ PartOf=graphical-session.target
 [Service]
 ExecStart=%h/macshell-kde/kde/bin/macshell-kde-start
 # plasmashell normally tells the splash screen the desktop is up; MacShell does it instead
-ExecStartPost=-/bin/sh -c 'sleep 2; qdbus6 org.kde.KSplash /KSplash org.kde.KSplash.setStage desktop'
+# (only while the splash is actually up: asking a missing service hung for ~50 s)
+ExecStartPost=-/bin/sh -c 'sleep 2; busctl --user status org.kde.KSplash >/dev/null 2>&1 && timeout 3 qdbus6 org.kde.KSplash /KSplash org.kde.KSplash.setStage desktop; true'
 Restart=on-failure
 RestartSec=2
+TimeoutStopSec=5
 Slice=session.slice
 
 [Install]

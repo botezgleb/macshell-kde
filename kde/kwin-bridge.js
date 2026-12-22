@@ -105,13 +105,27 @@ function send() {
     callDBus(SVC, OBJ, IFACE, "Update", JSON.stringify(state));
 }
 
+// This runs inside the compositor: while a window is dragged or resized, frameGeometryChanged fires every frame.
+// Sending the whole state each time cost KWin frame time (stutter), so during an interactive move / resize it is
+// sent at most every 150 ms, and once more when the window is let go.
+let lastGeo = 0;
+function geoChanged(w) {
+    if (w.move || w.resize) {
+        const now = Date.now();
+        if (now - lastGeo < 150) return;
+        lastGeo = now;
+    }
+    send();
+}
+
 function hook(w) {
     if (!w) return;
     const s = send;
     w.captionChanged.connect(s);
     w.minimizedChanged.connect(s);
     w.fullScreenChanged.connect(s);
-    w.frameGeometryChanged.connect(s);
+    w.frameGeometryChanged.connect(function () { geoChanged(w); });
+    if (w.interactiveMoveResizeFinished) w.interactiveMoveResizeFinished.connect(s);
     w.desktopsChanged.connect(s);
     w.outputChanged.connect(s);
     if (w.desktopFileNameChanged) w.desktopFileNameChanged.connect(s);
