@@ -2378,10 +2378,11 @@ Scope {
                         subtitle: I18n.tr("Used for labels and menus")
                         SSegmented {
                             t: pal
-                            model: ["Open Runde", "Noto Sans", "System"]
+                            // KDE port: + Apple's SF Pro (installed by the user into ~/.local/share/fonts/apple)
+                            model: ["SF Pro", "Open Runde", "Noto Sans", "System"]
                             segWidth: 76
-                            current: root.fontFamily === "Open Runde" ? 0 : (root.fontFamily === "Noto Sans" ? 1 : 2)
-                            onPicked: i => root.setLook("fontFamily", ["Open Runde", "Noto Sans", "sans-serif"][i])
+                            current: root.fontFamily === "SF Pro Text" ? 0 : (root.fontFamily === "Open Runde" ? 1 : (root.fontFamily === "Noto Sans" ? 2 : 3))
+                            onPicked: i => root.setLook("fontFamily", ["SF Pro Text", "Open Runde", "Noto Sans", "sans-serif"][i])
                         }
                     }
                 }

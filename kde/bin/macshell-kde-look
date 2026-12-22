@@ -157,6 +157,17 @@ apply)
         echo "magiclamp=$(kreadconfig6 --file kwinrc --group Plugins --key magiclampEnabled)" >> "$ST/kwin.saved"
     fi
     [ -d "$HOME/.icons/WhiteSur-cursors" ] || [ -d /usr/share/icons/WhiteSur-cursors ] && plasma-apply-cursortheme WhiteSur-cursors >/dev/null 2>&1
+    # Apple's San Francisco (SF Pro Text / SF Mono) as the system fonts, when installed (~/.local/share/fonts/apple)
+    if fc-list : family | grep -qx 'SF Pro Text'; then
+        if ! grep -q '^f_font=' "$ST/kwin.saved" 2>/dev/null; then
+            for k in font menuFont toolBarFont smallestReadableFont fixed; do echo "f_$k=$(kreadconfig6 --group General --key $k)"; done >> "$ST/kwin.saved"
+            echo "f_wm=$(kreadconfig6 --group WM --key activeFont)" >> "$ST/kwin.saved"
+        fi
+        for k in font menuFont toolBarFont; do kwriteconfig6 --notify --group General --key $k "SF Pro Text,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"; done
+        kwriteconfig6 --notify --group General --key smallestReadableFont "SF Pro Text,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+        fc-list : family | grep -qx 'SF Mono' && kwriteconfig6 --notify --group General --key fixed "SF Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+        kwriteconfig6 --notify --group WM --key activeFont "SF Pro Text,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1"
+    fi
     kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
     kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled true
     dolphin_finder
@@ -177,6 +188,13 @@ restore)
     kwset TabBox LayoutName "$(get tabbox)"
     kwset TabBox ApplicationsMode "$(get appmode)"
     grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
+    if grep -q '^f_font=' "$ST/kwin.saved"; then
+        for k in font menuFont toolBarFont smallestReadableFont fixed; do
+            v=$(get f_$k); if [ -n "$v" ]; then kwriteconfig6 --notify --group General --key $k "$v"; else kwriteconfig6 --notify --group General --key $k --delete; fi
+        done
+        v=$(get f_wm); if [ -n "$v" ]; then kwriteconfig6 --notify --group WM --key activeFont "$v"; else kwriteconfig6 --notify --group WM --key activeFont --delete; fi
+        sed -i '/^f_/d' "$ST/kwin.saved"
+    fi
     if grep -q '^widget=' "$ST/kwin.saved"; then
         w=$(get widget); [ -n "$w" ] && kwriteconfig6 --notify --group KDE --key widgetStyle "$w" || kwriteconfig6 --notify --group KDE --key widgetStyle --delete
         c=$(get colors); [ -n "$c" ] && plasma-apply-colorscheme "$c" >/dev/null 2>&1
