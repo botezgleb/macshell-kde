@@ -3891,7 +3891,7 @@ Scope {
                 m.push(msep());
                 if (root.onKde) {        // KDE port
                     m.push(mi("Keyboard Shortcuts\u2026", "", function () { Quickshell.execDetached(["systemsettings", "kcm_keys"]); }));
-                    m.push(mi("KDE System Settings\u2026", "", function () { Quickshell.execDetached(["systemsettings"]); }));
+                    m.push(mi("KDE System Settings\u2026", "", function () { Quickshell.execDetached(["systemsettings", "-style", "Darkly"]); }));
                 } else {
                 m.push(mi("Hyprland Keybinds", "", function () { Quickshell.execDetached(["xdg-open", "https://github.com/0-ss/MacShell#hyprland-configuration-lua"]); }));
                 m.push(mi("Reload Hyprland Config", "", function () { Quickshell.execDetached(["hyprctl", "reload"]); }));

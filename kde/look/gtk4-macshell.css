@@ -1,0 +1,27 @@
+/* MacShell KDE port: fixes on top of WhiteSur-Dark for GTK 4 / libadwaita apps (Nautilus...).
+   WhiteSur expects the compositor to blur behind its see-through sidebars (macOS-like on GNOME with blur-my-shell);
+   KWin does not blur GTK windows, so the windows behind showed through sharply. And its window edge is a hard black
+   1 px line, where macOS dark mode has a faint light hairline and a soft shadow. */
+
+.nautilus-window .sidebar-pane,
+.nautilus-window .sidebar-pane:backdrop,
+.nautilus-window flap.unfolded,
+.nautilus-window flap.unfolded:backdrop,
+.nautilus-file-chooser .sidebar-pane,
+.nautilus-file-chooser .sidebar-pane:backdrop,
+#NautilusFileChooser .sidebar-pane,
+#NautilusFileChooser .sidebar-pane:backdrop,
+.sidebar-pane,
+.sidebar-pane:backdrop,
+.navigation-sidebar,
+.navigation-sidebar:backdrop {
+  background-color: #2a2a2c;
+}
+
+window.csd {
+  outline: none;          /* KWin's Rounded Corners effect draws the edge (macshell-kde-look) */
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28), 0 14px 36px rgba(0, 0, 0, 0.38);
+}
+window.csd:backdrop {
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.20), 0 10px 26px rgba(0, 0, 0, 0.26);
+}

@@ -111,6 +111,36 @@ apply)
         gsettings set org.gnome.desktop.interface gtk-theme WhiteSur-Dark 2>/dev/null
         printf '@import url("file://%s/.themes/WhiteSur-Dark/gtk-4.0/gtk-dark.css");\n' "$HOME" > "$HOME/.config/gtk-4.0/gtk.css"
     fi
+    # GTK 4 (Nautilus...): WhiteSur plus our fixes (opaque sidebars: KWin does not blur GTK windows; a faint light edge,
+    # not WhiteSur's black line), and the macOS icon theme in GTK apps too
+    if [ -d "$HOME/.themes/WhiteSur-Dark" ]; then
+        printf '@import url("file://%s/.themes/WhiteSur-Dark/gtk-4.0/gtk-dark.css");\n@import url("file://%s");\n' \
+            "$HOME" "$(cd "$(dirname "$0")/../look" && pwd)/gtk4-macshell.css" > "$HOME/.config/gtk-4.0/gtk.css"
+    fi
+    for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+        [ -f "$f" ] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$(kreadconfig6 --group Icons --key Theme)/" "$f"
+    done
+    gsettings set org.gnome.desktop.interface icon-theme "$(kreadconfig6 --group Icons --key Theme)" 2>/dev/null || true
+    # KDE's own settings apps in the Darkly style (rounded macOS-like buttons, fields and switches); every other Qt app keeps
+    # Kvantum. Done with launcher copies in ~/.local/share/applications marked X-MacShell so "restore" removes only ours.
+    if [ -f /usr/lib/qt6/plugins/styles/darkly6.so ]; then
+        mkdir -p "$HOME/.local/share/applications"
+        for d in systemsettings org.kde.kinfocenter; do
+            src=/usr/share/applications/$d.desktop dst=$HOME/.local/share/applications/$d.desktop
+            [ -f "$src" ] || continue
+            [ -f "$dst" ] && ! grep -q '^X-MacShell=true' "$dst" && continue      # one of the user's own: leave it
+            sed -E 's/^Exec=(systemsettings|kinfocenter)( |$)/Exec=\1 -style Darkly\2/' "$src" > "$dst"
+            sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nX-MacShell=true/' "$dst"
+        done
+        update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+    fi
+    # macOS blue accent (Plasma had taken a teal one from the wallpaper; selections in KDE apps showed it)
+    if ! grep -q '^acwp=' "$ST/kwin.saved" 2>/dev/null; then
+        echo "acwp=$(kreadconfig6 --group General --key accentColorFromWallpaper)" >> "$ST/kwin.saved"
+        echo "accol=$(kreadconfig6 --group General --key AccentColor)" >> "$ST/kwin.saved"
+    fi
+    kwriteconfig6 --group General --key accentColorFromWallpaper false
+    command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme --accent-color "#007AFF" >/dev/null 2>&1
     klassy-settings -w "Eaten Fruits" >/dev/null 2>&1 || true
     # macOS title bars: opaque (one bar with the toolbar, no wallpaper showing through), grey traffic lights when inactive
     kwriteconfig6 --file klassy/klassyrc --group TitleBarOpacity --key TitleBarOpacityActive 100
@@ -142,6 +172,15 @@ apply)
     # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.
     ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions)
     case ",$ex," in *,quickshell,*) ;; *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "${ex:+$ex,}quickshell" ;; esac
+    # macOS dark window edge: a faint light hairline just inside and a soft dark line outside. The effect's defaults
+    # (palette colours) drew a hard pure-black line on GTK windows and a bright one on KDE windows.
+    rc() { kwriteconfig6 --file kwinrc --group Round-Corners --key "$1" "$2"; }
+    rc OutlineThickness 1;      rc OutlineColor 255,255,255;  rc ActiveOutlineUseCustom true;      rc ActiveOutlineUsePalette false;      rc ActiveOutlineAlpha 34
+    rc InactiveOutlineThickness 1; rc InactiveOutlineColor 255,255,255; rc InactiveOutlineUseCustom true; rc InactiveOutlineUsePalette false; rc InactiveOutlineAlpha 22
+    rc SecondOutlineThickness 0; rc InactiveSecondOutlineThickness 0
+    rc OuterOutlineThickness 1; rc OuterOutlineColor 0,0,0;   rc ActiveOuterOutlineUseCustom true; rc ActiveOuterOutlineUsePalette false; rc ActiveOuterOutlineAlpha 120
+    rc InactiveOuterOutlineThickness 1; rc InactiveOuterOutlineColor 0,0,0; rc InactiveOuterOutlineUseCustom true; rc InactiveOuterOutlineUsePalette false; rc InactiveOuterOutlineAlpha 90
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners >/dev/null 2>&1 || true
     # "always on" lock screen: the screen stays on while locked (dimmed wallpaper + clock, see the lock screen package):
     # on AC it never turns off by itself, on battery it turns off after 10 minutes locked
     if ! grep -q '^pd_ac=' "$ST/kwin.saved" 2>/dev/null; then
@@ -213,7 +252,27 @@ PY
     kwset TabBox ApplicationsMode "$(get appmode)"
     grep -q '^tbhl=' "$ST/kwin.saved" && kwset TabBox HighlightWindows "$(get tbhl)"
     grep -q '^slidebg=' "$ST/kwin.saved" && kwset Effect-slide SlideBackground "$(get slidebg)"
+    for k in OutlineThickness OutlineColor ActiveOutlineUseCustom ActiveOutlineUsePalette ActiveOutlineAlpha \
+             InactiveOutlineThickness InactiveOutlineColor InactiveOutlineUseCustom InactiveOutlineUsePalette InactiveOutlineAlpha \
+             SecondOutlineThickness InactiveSecondOutlineThickness OuterOutlineThickness OuterOutlineColor ActiveOuterOutlineUseCustom \
+             ActiveOuterOutlineUsePalette ActiveOuterOutlineAlpha InactiveOuterOutlineThickness InactiveOuterOutlineColor \
+             InactiveOuterOutlineUseCustom InactiveOuterOutlineUsePalette InactiveOuterOutlineAlpha; do
+        kwriteconfig6 --file kwinrc --group Round-Corners --key "$k" --delete
+    done
+    for d in systemsettings org.kde.kinfocenter; do
+        f=$HOME/.local/share/applications/$d.desktop
+        grep -q '^X-MacShell=true' "$f" 2>/dev/null && rm -f "$f"
+    done
+    if grep -q '^acwp=' "$ST/kwin.saved"; then
+        a=$(get acwp); [ -n "$a" ] && kwriteconfig6 --group General --key accentColorFromWallpaper "$a" || kwriteconfig6 --group General --key accentColorFromWallpaper --delete
+        a=$(get accol); [ -n "$a" ] && kwriteconfig6 --group General --key AccentColor "$a" || kwriteconfig6 --group General --key AccentColor --delete
+    fi
     grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
+    i=$(kreadconfig6 --group Icons --key Theme); [ -n "$i" ] || i=breeze
+    for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+        [ -f "$f" ] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$i/" "$f"
+    done
+    gsettings set org.gnome.desktop.interface icon-theme "$i" 2>/dev/null || true
     if grep -q '^f_font=' "$ST/kwin.saved"; then
         for k in font menuFont toolBarFont smallestReadableFont fixed; do
             v=$(get f_$k); if [ -n "$v" ]; then kwriteconfig6 --notify --group General --key $k "$v"; else kwriteconfig6 --notify --group General --key $k --delete; fi
