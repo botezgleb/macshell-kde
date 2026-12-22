@@ -1,0 +1,44 @@
+#!/bin/sh
+# MacShell KDE port: a wf-recorder stand-in on gpu-screen-recorder (KWin has no wlr-screencopy; NVENC on NVIDIA).
+# Takes what MacShell passes:  -f FILE [-o OUTPUT] [-r FPS] [-p ...] [-a]   and records the screen (no audio unless -a).
+# Capture: straight from the display (KMS, no dialog); if that is not possible, through the desktop portal (KDE asks
+# once which screen to share and remembers it). SIGINT/SIGTERM finish the file properly.
+if [ "${1:-}" = --help ]; then echo "wf-recorder stand-in (gpu-screen-recorder) --framerate"; exit 0; fi
+command -v gpu-screen-recorder >/dev/null 2>&1 || { echo "gpu-screen-recorder is not installed (sudo pacman -S gpu-screen-recorder)" >&2; exit 1; }
+f=""; fps=60; audio=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -f|--file) f=$2; shift 2 ;;
+        -r|--framerate) fps=$2; shift 2 ;;
+        -o|--output|-p|--codec-param|-c|--codec|-g|--geometry|-x|--pixel-format) shift 2 ;;
+        -a|--audio) audio=1; shift ;;
+        --audio=*) audio=1; shift ;;
+        *) shift ;;
+    esac
+done
+[ -n "$f" ] || f="$HOME/Videos/Screen-Recording-$(date +%Y%m%d-%H%M%S).mp4"
+mkdir -p "$(dirname "$f")"
+set -- -f "$fps" -k auto -q very_high -c mp4 -o "$f"
+[ "$audio" = 1 ] && set -- "$@" -a default_output
+
+child=0
+stop() { [ "$child" -gt 0 ] && kill -INT "$child" 2>/dev/null; }
+trap stop INT TERM HUP
+
+run() {   # run <capture args...>: returns gsr's exit code; 99 = it gave up at once (capture not possible)
+    t0=$(date +%s)
+    gpu-screen-recorder "$@" &
+    child=$!
+    wait "$child"; rc=$?
+    # wait returns early when a trapped signal arrives: wait again for the file to be finished
+    while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done
+    child=0
+    [ "$rc" -ne 0 ] && [ $(( $(date +%s) - t0 )) -lt 3 ] && [ ! -s "$f" ] && return 99
+    return "$rc"
+}
+run -w screen "$@"; rc=$?
+if [ "$rc" = 99 ]; then
+    rm -f "$f"
+    run -w portal -restore-portal-session yes "$@"; rc=$?
+fi
+exit "$rc"
