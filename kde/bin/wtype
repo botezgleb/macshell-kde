@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# MacShell KDE port: a wtype stand-in. KWin offers no virtual-keyboard protocol to ordinary clients, so the keys are
+# pressed by the bridge's uinput keyboard (macshell-kwin-bridge, D-Bus method Keys). Supports what wtype does:
+#   wtype [-M mod] [-m mod] [-k key] [-P key] [-p key] [-s ms] [-d ms] [TEXT ...]
+import json, subprocess, sys
+a = sys.argv[1:]; acts = []; i = 0
+while i < len(a):
+    t = a[i]
+    if t in ("-M", "-m", "-k", "-P", "-p", "-s", "-d") and i + 1 < len(a):
+        v = a[i + 1]; i += 2
+        if t == "-M": acts.append(["down", v])
+        elif t == "-m": acts.append(["up", v])
+        elif t == "-k": acts.append(["tap", v])
+        elif t == "-P": acts.append(["down", v])
+        elif t == "-p": acts.append(["up", v])
+        elif t == "-s": acts.append(["sleep", int(v)])
+        continue
+    if t == "-":
+        acts.append(["text", sys.stdin.read()])
+    else:
+        acts.append(["text", t])
+    i += 1
+r = subprocess.run(["busctl", "--user", "call", "org.macshell.KWinBridge", "/", "org.macshell.KWinBridge",
+                    "Keys", "s", json.dumps(acts)], capture_output=True, text=True)
+sys.exit(0 if r.returncode == 0 and r.stdout.strip().endswith("true") else 1)

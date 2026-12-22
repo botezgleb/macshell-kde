@@ -13,6 +13,7 @@ import subprocess
 import re
 import signal
 import sys
+import time
 
 import dbus
 import dbus.service
@@ -154,6 +155,91 @@ def translate(expr):
     return None
 
 
+
+# ── Virtual keyboard (stands in for wtype: KWin has no virtual-keyboard protocol for clients) ──
+# MacShell's Edit menu, app menus and "paste after picking a clipboard entry / emoji" press keys in the focused app.
+# One uinput keyboard lives as long as the bridge (a new device takes KWin about a second to pick up).
+KEYCODES = {"esc": 1, "escape": 1, "minus": 12, "equal": 13, "backspace": 14, "tab": 15,
+            "bracketleft": 26, "bracketright": 27, "return": 28, "enter": 28, "semicolon": 39, "apostrophe": 40,
+            "grave": 41, "backslash": 43, "comma": 51, "period": 52, "slash": 53, "space": 57,
+            "home": 102, "up": 103, "prior": 104, "page_up": 104, "left": 105, "right": 106, "end": 107, "down": 108,
+            "next": 109, "page_down": 109, "insert": 110, "delete": 111,
+            "ctrl": 29, "control": 29, "shift": 42, "alt": 56, "logo": 125, "super": 125, "win": 125, "cmd": 125}
+for _i, _c in enumerate("1234567890"):
+    KEYCODES[_c] = 2 + _i
+for _row, _start in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
+    for _i, _c in enumerate(_row):
+        KEYCODES[_c] = _start + _i
+for _i in range(10):
+    KEYCODES["f%d" % (_i + 1)] = 59 + _i
+KEYCODES["f11"], KEYCODES["f12"] = 87, 88
+SHIFTED = {'!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
+           '_': 'minus', '+': 'equal', '{': 'bracketleft', '}': 'bracketright', ':': 'semicolon', '"': 'apostrophe',
+           '~': 'grave', '|': 'backslash', '<': 'comma', '>': 'period', '?': 'slash'}
+PLAIN = {' ': 'space', '-': 'minus', '=': 'equal', '[': 'bracketleft', ']': 'bracketright', ';': 'semicolon',
+         "'": 'apostrophe', '`': 'grave', '\\': 'backslash', ',': 'comma', '.': 'period', '/': 'slash', '\n': 'return',
+         '\t': 'tab'}
+
+
+class VKbd:
+    def __init__(self):
+        import fcntl
+        import struct
+        self.struct = struct
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, 0x40045564, 1)                      # UI_SET_EVBIT EV_KEY
+        for code in sorted(set(KEYCODES.values())):
+            fcntl.ioctl(self.fd, 0x40045565, code)               # UI_SET_KEYBIT
+        name = b"MacShell virtual keyboard".ljust(80, b"\0")
+        os.write(self.fd, name + struct.pack("HHHHi", 3, 0x1234, 0x5678, 1, 0) + b"\0" * (4 * 64 * 4))
+        fcntl.ioctl(self.fd, 0x5501)                             # UI_DEV_CREATE
+
+    def ev(self, code, value):
+        p = self.struct.pack
+        os.write(self.fd, p("llHHi", 0, 0, 1, code, value) + p("llHHi", 0, 0, 0, 0, 0))
+
+    def run(self, actions):
+        held = []
+        try:
+            for kind, arg in actions:
+                if kind == "sleep":
+                    time.sleep(min(2.0, arg / 1000.0))
+                    continue
+                code = KEYCODES.get(str(arg).lower())
+                if code is None:
+                    log("vkbd: unknown key", arg)
+                    continue
+                if kind in ("down", "tap"):
+                    self.ev(code, 1)
+                    held.append(code)
+                    time.sleep(0.008)
+                if kind in ("up", "tap"):
+                    self.ev(code, 0)
+                    if code in held:
+                        held.remove(code)
+                    time.sleep(0.008)
+        finally:
+            for code in reversed(held):                         # never leave a key (Ctrl!) stuck down
+                self.ev(code, 0)
+
+
+def text_actions(text):
+    out = []
+    for ch in text:
+        if ch.isascii() and ch.isalnum():
+            if ch.isupper():
+                out += [("down", "shift"), ("tap", ch.lower()), ("up", "shift")]
+            else:
+                out.append(("tap", ch))
+        elif ch in PLAIN:
+            out.append(("tap", PLAIN[ch]))
+        elif ch in SHIFTED:
+            out += [("down", "shift"), ("tap", SHIFTED[ch]), ("up", "shift")]
+        else:
+            log("vkbd: cannot type", repr(ch))
+    return out
+
+
 class Bridge(dbus.service.Object):
     def __init__(self, bus):
         self.bus = bus
@@ -232,6 +318,22 @@ class Bridge(dbus.service.Object):
             sys.stdout.flush()
         except (BrokenPipeError, OSError):
             pass
+
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="b")
+    def Keys(self, spec):
+        """wtype stand-in: JSON list of [kind, arg], kind = down | up | tap | sleep | text."""
+        try:
+            acts = []
+            for kind, arg in json.loads(spec):
+                acts += text_actions(arg) if kind == "text" else [(kind, arg)]
+            if getattr(self, "vkbd", None) is None:
+                self.vkbd = VKbd()
+                time.sleep(1.0)                 # first use: let KWin pick up the new keyboard
+            self.vkbd.run(acts)
+            return True
+        except Exception as err:
+            log("keys failed:", err)
+            return False
 
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
     def Shortcut(self, name):
@@ -417,7 +519,11 @@ def main():
     add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_)
     add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_)
     br.start()
-    standins = install_standins(bus)  # noqa: F841 (kept alive for the main loop)
+    standins = install_standins(bus)
+    try:
+        br.vkbd = VKbd()
+    except Exception as err:
+        log("no virtual keyboard (/dev/uinput):", err)  # noqa: F841 (kept alive for the main loop)
     log("running, state in", RUN_DIR)
     loop.run()
 
