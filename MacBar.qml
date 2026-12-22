@@ -9283,13 +9283,16 @@ Scope {
                     id: swPanel
                     z: 10
                     readonly property int n: root.swApps.length
-                    readonly property real cw: Math.min(92, (swRoot.width - 160) / Math.max(n, 1))
-                    readonly property real ico: Math.round(cw * 0.7)
-                    readonly property real pad: 14
-                    readonly property real cellH: Math.round(cw * 0.8)
-                    readonly property real padY: 9
+                    // KDE port: macOS-sized (upstream: 92 px cells, 64 px icons, the name hanging under a short cell)
+                    // big square cells, the icon in the middle of its cell and the cells in the middle of the panel
+                    readonly property real cw: Math.min(128, (swRoot.width - 160) / Math.max(n, 1))
+                    readonly property real ico: Math.round(cw * 0.8)
+                    readonly property real pad: 18
+                    readonly property real cellH: cw
+                    readonly property real padY: 18
+                    readonly property real nameH: 26
                     width: n * cw + 2 * pad
-                    height: padY + cellH + 25
+                    height: padY + cellH + nameH + padY - 6
                     x: Math.round((swRoot.width - width) / 2)
                     y: Math.round(swRoot.height * 0.42 - height / 2)
                     // opens with motion + blur: grows from 92 % while coming into focus; closes quicker
@@ -9314,7 +9317,7 @@ Scope {
                         liquid: root.liquidActive
                         dark: root.effDark
                         bx: swPanel.x; by: swPanel.y
-                        cornerR: 26
+                        cornerR: 32
                         shadowAmt: 0
                         // frosted: the same glass with no refraction, a heavier blur and more tint
                         tint: swPanel.style === "frosted" ? Math.max(0.5, root.glassOpacity) : root.glassOpacity
@@ -9332,14 +9335,14 @@ Scope {
                         z: 2
                         anchors.fill: parent
                         visible: swPanel.style !== "opaque"
-                        cornerR: 26
+                        cornerR: 32
                         dark: root.effDark
                         tint: root.menuBorderColor
                     }
                     Rectangle {
                         anchors.fill: parent
                         visible: swPanel.style === "opaque"
-                        radius: 26
+                        radius: 32
                         color: root.effDark ? "#232325" : "#F2F2F5"
                         border.width: 1; border.color: root.effDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
                     }
@@ -9350,7 +9353,7 @@ Scope {
                         x: swPanel.pad + root.swIndex * swPanel.cw
                         y: swPanel.padY
                         width: swPanel.cw; height: swPanel.cellH
-                        radius: 17
+                        radius: 22
                         color: root.darkMode ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.11)
                         border.width: 1
                         border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
@@ -9386,7 +9389,7 @@ Scope {
                     // the name blur-morphs into the next app's while it glides under the new icon
                     // (a fixed-width box centred on the new icon: it starts moving the instant the selection changes, so the
                     //  name glides and morphs at the same time — its position never waits on the morphing text's width)
-                    TextMetrics { id: swNameM; font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium; text: swName.text }
+                    TextMetrics { id: swNameM; font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium; text: swName.text }
                     Item {
                         id: swNameBox
                         visible: swPanel.n > 0
@@ -9396,14 +9399,14 @@ Scope {
                         // keep the whole name inside the panel
                         readonly property real cxc: Math.max(10 + tw / 2, Math.min(swPanel.width - 10 - tw / 2, cx))
                         x: cxc - width / 2
-                        y: swPanel.padY + swPanel.cellH + 3
+                        y: swPanel.padY + swPanel.cellH + 4
                         Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
                         MorphText {
                             id: swName
                             width: parent.width
                             text: root.swApps.length > root.swIndex ? root.swApps[root.swIndex].name : ""
                             color: swPanel.style === "opaque" ? (root.effDark ? "white" : "#1D1D1F") : pal.fg
-                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium
+                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium
                             horizontalAlignment: Text.AlignHCenter
                             animateWidth: false
                             duration: 320
