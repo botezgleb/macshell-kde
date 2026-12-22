@@ -392,12 +392,7 @@ def emit(event, value=None):
 class PlasmaShellStandIn(dbus.service.Object):
     @dbus.service.method("org.kde.PlasmaShell", in_signature="", out_signature="")
     def activateLauncherMenu(self):
-        # the lone Meta key: Mission Control, as GNOME's Activities (Spotlight stays on Alt+Space)
-        try:
-            dbus.SessionBus().get_object("org.kde.kglobalaccel", "/component/kwin").invokeShortcut(
-                "MacShell Mission Control", dbus_interface="org.kde.kglobalaccel.Component", ignore_reply=True)
-        except dbus.DBusException:
-            emit("spotlight")
+        mission_control()
 
     @dbus.service.method("org.kde.PlasmaShell", in_signature="", out_signature="")
     def toggleDashboard(self):
@@ -486,6 +481,36 @@ class KRunnerApp(dbus.service.Object):
         emit("spotlight")
 
 
+def mission_control():
+    """The lone Meta key: Mission Control (kde/kwin-effects/macshell_missioncontrol), as GNOME's Activities;
+    Spotlight stays on Alt+Space."""
+    try:
+        dbus.SessionBus().get_object("org.kde.kglobalaccel", "/component/kwin").invokeShortcut(
+            "MacShell Mission Control", dbus_interface="org.kde.kglobalaccel.Component", ignore_reply=True)
+    except dbus.DBusException:
+        emit("spotlight")
+
+
+# Plasma 6 binds the lone Meta key as plasmashell's global shortcut "activate application launcher" (kglobalaccel).
+# With no plasmashell that shortcut is inactive, so the key did nothing: claim the action here (keys as stored,
+# normally Meta + Alt+F1) and open Mission Control when kglobalaccel reports it pressed.
+LAUNCHER_ACTION = ["plasmashell", "activate application launcher", "plasmashell", "Activate Application Launcher"]
+
+
+def claim_meta_key(bus):
+    try:
+        ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+        ka.doRegister(LAUNCHER_ACTION)
+        keys = ka.setShortcut(LAUNCHER_ACTION, dbus.Array([], signature="i"), dbus.UInt32(2))   # 2 = SetPresent
+        bus.add_signal_receiver(
+            lambda comp, name, ts: mission_control() if name == LAUNCHER_ACTION[1] else None,
+            signal_name="globalShortcutPressed", dbus_interface="org.kde.kglobalaccel.Component",
+            path="/component/plasmashell")
+        log("lone Meta key -> Mission Control (keys %s)" % list(keys))
+    except dbus.DBusException as e:
+        log("could not claim the Meta key: %s" % e)
+
+
 def take_name(bus, name):
     """Own `name` only if nobody else does (never push the real plasmashell / krunner aside)."""
     r = bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
@@ -498,6 +523,7 @@ def install_standins(bus):
         keep.append(PlasmaShellStandIn(bus, "/PlasmaShell"))
         keep.append(OsdStandIn(bus, "/org/kde/osdService"))
         log("standing in for plasmashell (Meta key, OSD)")
+        claim_meta_key(bus)
     if take_name(bus, "org.kde.krunner"):
         keep.append(KRunnerStandIn(bus, "/org/kde/krunner"))
         keep.append(KRunnerApp(bus, "/App"))
