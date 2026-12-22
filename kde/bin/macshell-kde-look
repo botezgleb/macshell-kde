@@ -94,6 +94,10 @@ apply)
         kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled false
         kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled true
     fi
+    # no screen zoom (KDE's Zoom effect went off on touchpad gestures)
+    grep -q '^zoom=' "$ST/kwin.saved" 2>/dev/null || echo "zoom=$(kreadconfig6 --file kwinrc --group Plugins --key zoomEnabled)" >> "$ST/kwin.saved"
+    kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled false
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect zoom >/dev/null 2>&1 || true
     reconfigure
     ;;
 restore)
@@ -120,6 +124,9 @@ restore)
         pdset AC TurnOffDisplayWhenIdle "$(get pd_ac)"
         pdset Battery TurnOffDisplayIdleTimeoutWhenLockedSec "$(get pd_bat)"
         pdreload
+    fi
+    if grep -q '^zoom=' "$ST/kwin.saved"; then
+        z=$(get zoom); [ -n "$z" ] && kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled "$z" || kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled --delete
     fi
     kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled false
     if grep -q '^overview=' "$ST/kwin.saved"; then
