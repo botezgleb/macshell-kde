@@ -1,6 +1,6 @@
 /*
     MacShell KDE port: macOS-style Mission Control as a KWin QML scene effect.
-    Meta+W, or a three/four-finger swipe up (down closes). Built on KWin's own window heap (MCHeap/MCWindow).
+    Meta+W, the top-left hot corner, or a three/four-finger swipe up (down closes). Built on KWin's own window heap (MCHeap/MCWindow).
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 import QtQuick
@@ -18,10 +18,22 @@ KWinComponents.SceneEffect {
     property real progress: 0
     readonly property int animationDuration: 300
 
-    Behavior on progress {
-        enabled: !effect.gestureInProgress
-        NumberAnimation { duration: effect.animationDuration; easing.type: Easing.OutCubic }
+    // KWin's window heap places every window between where it really is (factor 0) and its Mission Control spot
+    // (factor 1); animating the factor is what moves the windows, as in KWin's own Overview
+    readonly property bool transitioning: factorAnim.running
+    NumberAnimation on partialActivationFactor {
+        id: factorAnim
+        running: false
+        duration: effect.animationDuration
+        easing.type: Easing.OutCubic
     }
+    function animateTo(v) {
+        factorAnim.stop();
+        factorAnim.from = partialActivationFactor;
+        factorAnim.to = v;
+        factorAnim.start();
+    }
+    Binding { target: effect; property: "progress"; value: effect.partialActivationFactor }
 
     delegate: Component { ScreenView {} }
 
@@ -29,6 +41,13 @@ KWinComponents.SceneEffect {
         name: "MacShell Mission Control"
         text: "Mission Control (MacShell)"
         sequence: "Meta+W"
+        onActivated: effect.toggle()
+    }
+
+    // hot corner: top left, as with KDE's Overview
+    KWinComponents.ScreenEdgeHandler {
+        mode: KWinComponents.ScreenEdgeHandler.Pointer
+        edge: KWinComponents.ScreenEdgeHandler.TopLeftEdge
         onActivated: effect.toggle()
     }
 
@@ -40,28 +59,38 @@ KWinComponents.SceneEffect {
                 direction: KWinComponents.SwipeGestureHandler.Up
                 fingerCount: modelData
                 deviceType: KWinComponents.SwipeGestureHandler.Touchpad
+                // follows the fingers; opens fully once the swipe is long enough, else slides back
                 onProgressChanged: {
                     if (effect.activated || progress <= 0) return;
                     effect.gestureInProgress = true;
                     effect.visible = true;
-                    effect.partialActivationFactor = progress;
-                    effect.progress = progress;
+                    hideTimer.stop();
+                    factorAnim.stop();
+                    effect.partialActivationFactor = Math.min(1, progress);
                 }
                 onActivated: { effect.gestureInProgress = false; effect.activate(); }
-                onCancelled: effect.close()
+                onCancelled: if (!effect.activated) effect.close()
             }
             property var down: KWinComponents.SwipeGestureHandler {
                 direction: KWinComponents.SwipeGestureHandler.Down
                 fingerCount: modelData
                 deviceType: KWinComponents.SwipeGestureHandler.Touchpad
-                onActivated: if (effect.activated) effect.deactivate()
+                onProgressChanged: {
+                    if (!effect.activated || progress <= 0) return;
+                    effect.gestureInProgress = true;
+                    factorAnim.stop();
+                    effect.partialActivationFactor = Math.max(0, 1 - progress);
+                }
+                onActivated: { effect.gestureInProgress = false; effect.deactivate(); }
+                onCancelled: { effect.gestureInProgress = false; if (effect.activated) effect.animateTo(1); }
             }
         }
     }
 
+    property real simP: 0
     Timer {
         id: hideTimer
-        interval: effect.animationDuration + 30
+        interval: effect.animationDuration + 40
         onTriggered: effect.visible = false
     }
 
@@ -73,8 +102,7 @@ KWinComponents.SceneEffect {
         hideTimer.stop();
         visible = true;
         activated = true;
-        partialActivationFactor = 1;
-        progress = 1;
+        animateTo(1);
     }
     function deactivate() {
         if (!activated) return;
@@ -83,8 +111,7 @@ KWinComponents.SceneEffect {
     function close() {
         activated = false;
         gestureInProgress = false;
-        partialActivationFactor = 0;
-        progress = 0;
+        animateTo(0);
         hideTimer.restart();
     }
 }

@@ -74,6 +74,7 @@ apply)
     case ",$ex," in *,quickshell,*) ;; *) kwriteconfig6 --file kwinrc --group Round-Corners --key Exclusions "${ex:+$ex,}quickshell" ;; esac
     # Mission Control (kde/kwin-effects/macshell_missioncontrol) in place of KDE's Overview: Meta+W, 3/4-finger swipe up
     mkdir -p "$HOME/.local/share/kwin/effects"
+    rm -rf "$HOME/.local/share/kwin/effects"/mcdev[0-9]*   # leftovers of testing copies
     ln -sfn "$(dirname "$(readlink -f "$0")")/../kwin-effects/macshell_missioncontrol" "$HOME/.local/share/kwin/effects/macshell_missioncontrol"
     if [ -e "$HOME/.local/share/kwin/effects/macshell_missioncontrol/metadata.json" ]; then
         grep -q '^overview=' "$ST/kwin.saved" 2>/dev/null || echo "overview=$(kreadconfig6 --file kwinrc --group Plugins --key overviewEnabled)" >> "$ST/kwin.saved"

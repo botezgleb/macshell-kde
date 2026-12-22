@@ -41,6 +41,8 @@ FocusScope {
     property int animationDuration: Kirigami.Units.longDuration
     property bool animationEnabled: false
     property bool absolutePositioning: true
+    // MacShell: where the windows' content is drawn (see MCWindow.contentItemParent)
+    property Item contentLayer: null
     property real padding: 0
     // Either a string "activeClass" or a list internalIds of windows
     property var showOnly: []

@@ -20,17 +20,47 @@ FocusScope {
 
     KWinComponents.WindowModel { id: stackModel }
 
+
+    // MacShell's own surfaces (menu bar, Dock, desktop icons: "quickshell" layer surfaces, skip-switcher to KWin)
+    // drawn exactly where they are, never moved by the window layout. Full-screen ones (desktop icons) go under the dimming.
+    component ShellSurfaces: Repeater {
+        id: rep
+        property bool fullscreen
+        model: KWinComponents.WindowFilterModel {
+            activity: KWinComponents.Workspace.currentActivity
+            desktop: KWinComponents.Workspace.currentDesktop
+            screenName: root.targetScreen.name
+            windowModel: stackModel
+            minimizedWindows: false
+        }
+        delegate: KWinComponents.WindowThumbnail {
+            required property QtObject window
+            readonly property bool full: window.width >= root.width && window.height >= root.height
+            wId: window.internalId
+            visible: window.resourceClass === "quickshell" && window.skipSwitcher && full === rep.fullscreen
+            x: window.x - root.targetScreen.geometry.x
+            y: window.y - root.targetScreen.geometry.y
+            width: window.width
+            height: window.height
+            z: window.stackingOrder
+            // the menu bar (and whatever hangs from the top edge) fades out, as in macOS
+            opacity: !rep.fullscreen && window.y <= root.targetScreen.geometry.y ? 1 - root.vis : 1
+        }
+    }
+
     KWinComponents.DesktopBackground {
         anchors.fill: parent
         outputName: root.targetScreen.name
         desktop: KWinComponents.Workspace.currentDesktop
         activity: KWinComponents.Workspace.currentActivity
     }
+    Item { anchors.fill: parent; ShellSurfaces { fullscreen: true } }
     Rectangle {
         anchors.fill: parent
         color: "black"
         opacity: 0.30 * root.vis
     }
+    Item { anchors.fill: parent; ShellSurfaces { fullscreen: false } }
 
     // a click on empty space closes it (a click on a window activates that window, which closes it too)
     MouseArea {
@@ -48,7 +78,8 @@ FocusScope {
         anchors.leftMargin: 60
         anchors.rightMargin: 60
         focus: true
-        organized: effect.activated || effect.gestureInProgress
+        organized: true
+        contentLayer: windowLayer
         animationDuration: effect.animationDuration
         model: KWinComponents.WindowFilterModel {
             activity: KWinComponents.Workspace.currentActivity
@@ -63,6 +94,9 @@ FocusScope {
         }
         onActivated: effect.deactivate()
     }
+
+    // the windows themselves (MCWindow's content), screen-sized at the screen's origin
+    Item { id: windowLayer; anchors.fill: parent }
 
     // ---- Spaces bar
     Item {

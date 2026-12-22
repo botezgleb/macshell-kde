@@ -6,8 +6,8 @@
     SPDX-License-Identifier: GPL-2.0-or-later
 */
 // MacShell KDE port: a copy of KWin's WindowHeapDelegate.qml restyled like macOS Mission Control: no close button,
-// blue rounded highlight, app icon badge, the title only while hovered; skip-switcher surfaces (MacShell's bar and Dock)
-// stay in place without taking input, other ones (awww, KWin's own) are hidden.
+// blue rounded highlight, app icon badge, the title only while hovered. Skip-switcher surfaces are not shown here
+// (ScreenView draws MacShell's own surfaces in place itself).
 
 import QtQuick
 import QtQuick.Window
@@ -29,7 +29,10 @@ ExpoCell {
     readonly property bool selected: windowHeap.selectedIndex === index
     property bool gestureInProgress: effect.gestureInProgress
     // Where the internal contentItem will be parented to
-    property Item contentItemParent: this
+    // must be a screen-sized item at the screen's origin: KWin places the content between the cell (factor 1) and
+    // the window's natural position (factor 0) in this item's coordinates; the cell itself (KWin's default) put
+    // closing / half-swiped windows off by the cell's own position
+    property Item contentItemParent: windowHeap.contentLayer ? windowHeap.contentLayer : this
 
     // no desktops is a special value which means "All Desktops"
     readonly property bool presentOnCurrentDesktop: !window.desktops.length || window.desktops.indexOf(KWinComponents.Workspace.currentDesktop) !== -1
@@ -83,28 +86,28 @@ ExpoCell {
     bottomMargin: 34
 
     Behavior on x {
-        enabled: thumb.isReady
+        enabled: thumb.isReady && !effect.transitioning && !effect.gestureInProgress
         NumberAnimation {
             duration: thumb.windowHeap.animationDuration
             easing.type: Easing.InOutCubic
         }
     }
     Behavior on y {
-        enabled: thumb.isReady
+        enabled: thumb.isReady && !effect.transitioning && !effect.gestureInProgress
         NumberAnimation {
             duration: thumb.windowHeap.animationDuration
             easing.type: Easing.InOutCubic
         }
     }
     Behavior on width {
-        enabled: thumb.isReady
+        enabled: thumb.isReady && !effect.transitioning && !effect.gestureInProgress
         NumberAnimation {
             duration: thumb.windowHeap.animationDuration
             easing.type: Easing.InOutCubic
         }
     }
     Behavior on height {
-        enabled: thumb.isReady
+        enabled: thumb.isReady && !effect.transitioning && !effect.gestureInProgress
         NumberAnimation {
             duration: thumb.windowHeap.animationDuration
             easing.type: Easing.InOutCubic
@@ -114,7 +117,7 @@ ExpoCell {
     contentItem: Item {
         id: mainContent
         parent: contentItemParent
-        visible: opacity > 0 && (!activeHidden || !initialHidden) && (!activeHidden || thumb.window.resourceClass === "quickshell")
+        visible: opacity > 0 && !activeHidden
         opacity: (1 - downGestureProgress) * (initialHidden ? partialActivationFactor : 1)
         z: (activeDragHandler.active || returnAnimation.running) ? 1000
             : thumb.window.stackingOrder * (presentOnCurrentDesktop ? 1 : 0.001)
