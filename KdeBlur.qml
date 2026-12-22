@@ -54,14 +54,33 @@ Item {
         var w = (active && win && win.kdeBlur !== undefined) ? win : null;
         if (inWin && inWin !== w) drop();
         if (w && inWin !== w) {
-            reg = regComp.createObject(w, { item: kb.target, radius: kb.radius });
+            // explicit window coordinates, not `item:` (a Region following an item ignored its ancestors' scale: the
+            // Control Center is drawn scaled around its top-right corner, so every tile's blur sat beside the tile and
+            // showed as a grey "shadow" offset from it)
+            reg = regComp.createObject(w, { radius: kb.radius });
             if (!reg) return;
+            place();
             w.kdeBlur = w.kdeBlur.concat([reg]);
             inWin = w;
         }
     }
-    onRadiusChanged: if (reg) reg.radius = radius
-    onTargetChanged: if (reg) reg.item = target
+    // the slab's real rectangle in its window (mapToItem(null) includes every ancestor's position AND scale)
+    function place() {
+        if (!reg || !target) return;
+        var p = target.mapToItem(null, 0, 0), q = target.mapToItem(null, target.width, target.height);
+        var x = Math.round(Math.min(p.x, q.x)), y = Math.round(Math.min(p.y, q.y));
+        var w2 = Math.round(Math.abs(q.x - p.x)), h2 = Math.round(Math.abs(q.y - p.y));
+        var r = Math.round(radius * (target.width > 0 ? w2 / target.width : 1));
+        if (reg.x !== x) reg.x = x;
+        if (reg.y !== y) reg.y = y;
+        if (reg.width !== w2) reg.width = w2;
+        if (reg.height !== h2) reg.height = h2;
+        if (reg.radius !== r) reg.radius = r;
+    }
+    // ancestors move and scale without telling this item (popover animations): follow them while registered
+    Timer { interval: 50; repeat: true; running: kb.inWin !== null; onTriggered: kb.place() }
+    onRadiusChanged: place()
+    onTargetChanged: place()
     onActiveChanged: sync()
     onWinChanged: sync()
     Component.onCompleted: sync()
