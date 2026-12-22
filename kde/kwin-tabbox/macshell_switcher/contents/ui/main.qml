@@ -3,6 +3,7 @@
 // tells the MacShell bridge what is in the list and which entry is selected, and MacShell shows its own Liquid Glass
 // switcher (MacBar.qml kdeSwitcher) with exactly that content.
 import QtQuick
+import QtQml.Models
 import org.kde.kwin as KWin
 
 KWin.TabBoxSwitcher {
@@ -23,11 +24,21 @@ KWin.TabBoxSwitcher {
         onObjectRemoved: send.restart()
     }
 
+    // the same list read without creating anything: a DelegateModel hands out each row's roles
+    property DelegateModel dm: DelegateModel { model: tabBox.model; delegate: QtObject { } }
+
     function items() {
-        var out = [];
-        for (var i = 0; i < rows.count; i++) {
-            var it = rows.objectAt(i);
+        var out = [], i, it;
+        for (i = 0; i < rows.count; i++) {
+            it = rows.objectAt(i);
             if (it) out.push({ id: it.wid.replace(/[{}-]/g, "").toLowerCase(), app: it.app, caption: it.caption });
+        }
+        if (out.length === 0) {
+            for (i = 0; i < dm.items.count; i++) {
+                var m = dm.items.get(i).model;
+                out.push({ id: String(m.windowId).replace(/[{}-]/g, "").toLowerCase(),
+                           app: m.desktopName ? String(m.desktopName) : "", caption: m.caption ? String(m.caption) : "" });
+            }
         }
         return out;
     }
@@ -40,11 +51,16 @@ KWin.TabBoxSwitcher {
     }
     function push() {
         console.log("[macshell tabbox] visible", tabBox.visible, "index", tabBox.currentIndex, "rows", rows.count);
-        call.arguments = [JSON.stringify({ open: tabBox.visible, index: tabBox.currentIndex, items: tabBox.visible ? items() : [] })];
+        var rc = -1;
+        try { rc = tabBox.model ? tabBox.model.rowCount() : -2; } catch (e) { rc = -3; }
+        call.arguments = [JSON.stringify({ open: tabBox.visible, index: tabBox.currentIndex, items: tabBox.visible ? items() : [],
+                                           dbg: { inst: rows.count, dm: dm.items.count, rows: rc } })];
         call.call();
     }
     // one message per change burst (opening sets visible, model and index at once)
     property Timer send: Timer { interval: 0; onTriggered: tabBox.push() }
     onVisibleChanged: send.restart()
+    // tells the bridge the layout is loaded (its log: "tabbox ...")
+    Component.onCompleted: { call.arguments = [JSON.stringify({ loaded: true })]; call.call(); }
     onCurrentIndexChanged: send.restart()
 }

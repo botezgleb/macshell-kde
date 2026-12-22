@@ -5082,7 +5082,7 @@ Scope {
         swFocusTimer.restart();
     }
     function swCancel() { root.swOpen = false; }
-    // KDE port: KWin's Alt+Tab (kde/kwin-tabbox/macshell) drives this switcher. KWin keeps the keyboard and does the
+    // KDE port: KWin's Alt+Tab (kde/kwin-tabbox/macshell_switcher) drives this switcher. KWin keeps the keyboard and does the
     // switching; MacShell only shows what KWin's list holds: v = { open, index, items: [{ id, app, caption }] }
     property bool swFromKwin: false
     function kdeSwitcher(v) {

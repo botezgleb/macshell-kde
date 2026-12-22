@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [{ "Name": "MacShell KDE port" }],
         "Description": "Hands Alt+Tab to MacShell's own Liquid Glass app switcher (draws nothing itself)",
-        "Id": "macshell",
+        "Id": "macshell_switcher",
         "License": "GPL",
         "Name": "MacShell"
     }

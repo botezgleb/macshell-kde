@@ -336,12 +336,15 @@ class Bridge(dbus.service.Object):
             log("keys failed:", err)
             return False
 
-    # KWin's Alt+Tab (kde/kwin-tabbox/macshell): what the switcher holds, passed on to MacShell, which draws it
+    # KWin's Alt+Tab (kde/kwin-tabbox/macshell_switcher): what the switcher holds, passed on to MacShell, which draws it
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
     def Switcher(self, state):
         try:
             v = json.loads(state)
         except ValueError:
+            return
+        log("tabbox", "loaded" if v.get("loaded") else "open=%s index=%s items=%d dbg=%s" % (v.get("open"), v.get("index"), len(v.get("items") or []), v.get("dbg")))
+        if v.get("loaded"):
             return
         emit("switcher", v)
 
