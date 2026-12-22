@@ -12,6 +12,11 @@ mkdir -p "$ST"
 kw() { kreadconfig6 --file kwinrc --group "$1" --key "$2"; }
 kwset() { if [ -n "$3" ]; then kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"; else kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete; fi; }
 reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
+MAC_ICONS=WhiteSur-dark
+seticons() {   # KDE icon theme (kdeglobals); running apps pick it up from the KIconLoader signal
+    if [ -n "$1" ]; then kwriteconfig6 --file kdeglobals --group Icons --key Theme "$1"; else kwriteconfig6 --file kdeglobals --group Icons --key Theme --delete; fi
+    dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true
+}
 
 case "${1:-}" in
 apply)
@@ -27,6 +32,12 @@ apply)
         } > "$ST/kwin.saved"
         touch "$MARK"
     fi
+    # (saved separately: older saves had no icon theme)
+    grep -q '^icons=' "$ST/kwin.saved" 2>/dev/null || echo "icons=$(kreadconfig6 --group Icons --key Theme)" >> "$ST/kwin.saved"
+    # macOS-style app icons (squircles) everywhere in this session, when WhiteSur is installed
+    for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+        [ -d "$d/$MAC_ICONS" ] && { seticons "$MAC_ICONS"; break; }
+    done
     klassy-settings -w "Eaten Fruits" >/dev/null 2>&1 || true
     kwset org.kde.kdecoration2 library org.kde.klassy
     kwset org.kde.kdecoration2 theme Klassy
@@ -51,6 +62,7 @@ restore)
     kwset org.kde.kdecoration2 ButtonsOnRight "$(get right)"
     kwset TabBox LayoutName "$(get tabbox)"
     kwset TabBox ApplicationsMode "$(get appmode)"
+    grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
     rm -f "$MARK"
     reconfigure
     ;;

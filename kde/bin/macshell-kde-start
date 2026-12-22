@@ -15,6 +15,9 @@ mkdir -p "$H"
 SND="${XDG_DATA_HOME:-$HOME/.local/share}/sounds/macshell"
 [ -s "$SND/pop.wav" ] || python3 "$ROOT/hypr-macshell/scripts/macshell-make-sounds.py" "$SND" >/dev/null 2>&1
 
+# app icons for the Dock / Spotlight / switcher: the session's icon theme (macshell-kde-look sets WhiteSur-dark)
+[ -n "${QS_ICON_THEME:-}" ] || export QS_ICON_THEME="$(kreadconfig6 --group Icons --key Theme 2>/dev/null)"
+
 # the hyprctl stand-in, for MacShell only
 export PATH="$HERE:$PATH"
 

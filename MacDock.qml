@@ -234,7 +234,12 @@ Scope {
         "kitty", "com.mitchellh.ghostty", "Alacritty", "foot",
         "code", "discord", "spotify", "steam", "obsidian"
     ]   // used until you change pins from the dock; unknown ids are skipped
-    property var pinned: defaultPinned
+    // KDE port: one file manager (both would show as Finder) and KDE's own terminal
+    readonly property var kdePinned: [
+        "org.gnome.Nautilus", "firefox", "google-chrome", "org.kde.konsole",
+        "code", "discord", "spotify", "steam", "obsidian", "systemsettings"
+    ]
+    property var pinned: onKde ? kdePinned : defaultPinned
     // ──────────────────────────────────
 
     // ═════════════════════════════════════════════════════════════════
@@ -4258,7 +4263,7 @@ Scope {
     }
 
     function resetPins() {
-        pinned = defaultPinned;
+        pinned = onKde ? kdePinned : defaultPinned;
         store.setText(JSON.stringify(defaultPinned.slice(), null, 2));
         rebuild();
     }
