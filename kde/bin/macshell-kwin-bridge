@@ -752,6 +752,44 @@ def claim_meta_key(bus):
         log("could not claim the Meta key: %s" % e)
 
 
+# Brightness keys: PowerDevil snaps the backlight a 5 % step at once. In this session they are taken from it
+# (setForeignShortcut, remembered in $STATE/brightness-keys) and drive MacShell's own fade (hardware brightnessUp /
+# Down -> assets/brightness.sh); `macshell-kde-look restore` hands them back to PowerDevil in Plasma.
+KEY_BRIGHT_UP, KEY_BRIGHT_DOWN = 0x010000b2, 0x010000b3      # Qt::Key_MonBrightnessUp / Down
+PD_BRIGHT = {
+    "up": ["org_kde_powerdevil", "Increase Screen Brightness", "", ""],
+    "down": ["org_kde_powerdevil", "Decrease Screen Brightness", "", ""],
+}
+MS_BRIGHT = {
+    "up": ["macshell", "brightness-up", "MacShell", "Brightness up (smooth)"],
+    "down": ["macshell", "brightness-down", "MacShell", "Brightness down (smooth)"],
+}
+
+
+def claim_brightness_keys(bus):
+    try:
+        ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+        for d, key in (("up", KEY_BRIGHT_UP), ("down", KEY_BRIGHT_DOWN)):
+            ka.setForeignShortcut(PD_BRIGHT[d], dbus.Array([], signature="i"))
+            ka.doRegister(MS_BRIGHT[d])
+            ka.setShortcut(MS_BRIGHT[d], dbus.Array([key], signature="i"), dbus.UInt32(4))   # 4 = NoAutoloading: use these keys
+        st = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "macshell-kde")
+        os.makedirs(st, exist_ok=True)
+        open(os.path.join(st, "brightness-keys"), "w").close()
+        root = os.path.dirname(os.path.dirname(HERE))
+
+        def pressed(comp, name, ts):
+            fn = {"brightness-up": "brightnessUp", "brightness-down": "brightnessDown"}.get(str(name))
+            if fn:
+                subprocess.Popen(["qs", "-p", root, "ipc", "call", "hardware", fn],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        bus.add_signal_receiver(pressed, signal_name="globalShortcutPressed",
+                                dbus_interface="org.kde.kglobalaccel.Component", path="/component/macshell")
+        log("brightness keys -> MacShell (smooth)")
+    except dbus.DBusException as e:
+        log("could not take the brightness keys: %s" % e)
+
+
 def take_name(bus, name):
     """Own `name` only if nobody else does (never push the real plasmashell / krunner aside)."""
     r = bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
@@ -766,6 +804,7 @@ def install_standins(bus):
         log("standing in for plasmashell (Meta key, OSD)")
         claim_meta_key(bus)
         claim_appmenu(bus)
+        claim_brightness_keys(bus)
     if take_name(bus, "org.kde.krunner"):
         keep.append(KRunnerStandIn(bus, "/org/kde/krunner"))
         keep.append(KRunnerApp(bus, "/App"))

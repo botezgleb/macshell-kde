@@ -178,6 +178,20 @@ apply)
     reconfigure
     ;;
 restore)
+    # brightness keys back to PowerDevil (the MacShell session's bridge took them for its smooth fade)
+    if [ -f "$ST/brightness-keys" ]; then
+        python3 -I - <<'PY' && rm -f "$ST/brightness-keys"
+import dbus
+ka = dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+for ms, pd, key in ((["macshell", "brightness-up", "", ""], ["org_kde_powerdevil", "Increase Screen Brightness", "", ""], 0x010000b2),
+                    (["macshell", "brightness-down", "", ""], ["org_kde_powerdevil", "Decrease Screen Brightness", "", ""], 0x010000b3)):
+    try:
+        ka.setForeignShortcut(ms, dbus.Array([], signature="i"))
+    except dbus.DBusException:
+        pass
+    ka.setForeignShortcut(pd, dbus.Array([key], signature="i"))
+PY
+    fi
     [ -f "$MARK" ] || exit 0
     if [ -s "$ST/klassyrc.saved" ]; then cp -f "$ST/klassyrc.saved" "$HOME/.config/klassy/klassyrc"; fi
     get() { sed -n "s/^$1=//p" "$ST/kwin.saved"; }

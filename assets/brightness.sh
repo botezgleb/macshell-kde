@@ -38,7 +38,29 @@ get)
 set)
     v=$(printf '%s' "$2" | tr -dc '0-9'); [ -z "$v" ] && exit 1
     [ "$v" -lt 1 ] && v=1; [ "$v" -gt 100 ] && v=100
-    if has_bl; then
+    # KDE port: through PowerDevil when it runs: it fades to the new level (~0.3 s) instead of jumping,
+    # and keeps its own idea of the brightness (keys, dimming) in step. Flag 1 = no Plasma OSD (MacShell shows its own).
+    kd=""
+    if command -v qdbus6 >/dev/null 2>&1; then
+        kd=$(qdbus6 org.kde.ScreenBrightness /org/kde/ScreenBrightness org.kde.ScreenBrightness.DisplaysDBusNames 2>/dev/null | head -n1)
+    fi
+    if [ -n "$kd" ]; then
+        o=/org/kde/ScreenBrightness/$kd
+        mx=$(qdbus6 org.kde.ScreenBrightness "$o" org.kde.ScreenBrightness.Display.MaxBrightness 2>/dev/null)
+        case "$mx" in ''|*[!0-9]*) mx=0 ;; esac
+    fi
+    if [ -n "$kd" ] && [ "$mx" -gt 0 ]; then
+        # a short fade (up to 8 steps, ~0.15 s): PowerDevil itself only fades big jumps, a 5 % key step snapped
+        to=$((v * mx / 100))
+        cur=$(qdbus6 org.kde.ScreenBrightness "$o" org.kde.ScreenBrightness.Display.Brightness 2>/dev/null)
+        case "$cur" in ''|*[!0-9]*) cur=$to ;; esac
+        n=8; i=1
+        while [ $i -le $n ]; do
+            qdbus6 org.kde.ScreenBrightness "$o" org.kde.ScreenBrightness.Display.SetBrightness $((cur + (to - cur) * i / n)) 1 >/dev/null 2>&1
+            [ $i -lt $n ] && sleep 0.018
+            i=$((i + 1))
+        done
+    elif has_bl; then
         brightnessctl -q -c backlight set "${v}%"
     elif has_ddc; then
         for n in $(ddc_displays); do
