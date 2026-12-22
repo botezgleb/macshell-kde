@@ -35,7 +35,7 @@ ShellRoot {
         property var glassClients: []
 
         // ── KDE port: no Hyprland here, windows come from KWin (KWinWindows.qml + kde/bin/macshell-kwin-bridge) ──
-        readonly property bool isHypr: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") !== ""
+        readonly property bool isHypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         property var kwin: kwinWindows
         property var wallpaperMap: ({})
         readonly property string boldFontFamily: uiBoldFontLoader.status === FontLoader.Ready ? uiBoldFontLoader.name : "Open Runde Semibold"

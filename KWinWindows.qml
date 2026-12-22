@@ -16,7 +16,8 @@ Scope {
     id: kw
 
     property bool enabled: true
-    readonly property string bridgePath: Quickshell.shellDir + "/kde/bin/macshell-kwin-bridge"
+    readonly property string bridgePath: decodeURIComponent(String(Qt.resolvedUrl("kde/bin/macshell-kwin-bridge")).replace(/^file:\/\//, ""))
+    Component.onCompleted: console.log("[kwin] window bridge:", enabled ? bridgePath : "off (Hyprland)")
 
     // ToplevelManager look-alike
     property QtObject toplevels: QtObject { property var values: [] }

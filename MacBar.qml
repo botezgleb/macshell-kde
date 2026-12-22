@@ -638,11 +638,15 @@ Scope {
     function sh(cmd) { Quickshell.execDetached(["sh", "-c", cmd]); }
     // Log out of Hyprland. 0.55+ (Lua) takes a Lua expression; UWSM sessions are stopped through uwsm so the session ends cleanly.
     // Lock Screen: starts MacLock via IPC helper; does nothing if already locked
+    // KDE port: KDE's own screen locker (kscreenlocker) instead of MacLock
+    readonly property bool onKde: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     function lockScreen() {
-        sh('sh ~/.config/quickshell/MacLock/lock-via-ipc.sh');
+        if (onKde) sh('loginctl lock-session');
+        else sh('sh ~/.config/quickshell/MacLock/lock-via-ipc.sh');
     }
     function sleepMachine() {
-        sh('sh ~/.config/quickshell/MacLock/lock-via-ipc.sh; sleep 0.5; systemctl suspend');
+        if (onKde) sh('loginctl lock-session; sleep 0.5; systemctl suspend');
+        else sh('sh ~/.config/quickshell/MacLock/lock-via-ipc.sh; sleep 0.5; systemctl suspend');
     }
     function logOut() {
         sh('if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; '

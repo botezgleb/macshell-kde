@@ -4691,6 +4691,8 @@ Scope {
             for (var w = 0; w < tls.length; w++) {
                 var tl = tls[w];
                 if (!tl.appId || tl.title === "macshell Settings") continue;
+                // KDE port: no live window capture on KWin, so like macOS only MINIMIZED windows get a cell here
+                if (hub && hub.isHypr === false && !tl.minimized) continue;
                 // live capture off: a preview cell is only an app icon, so a pinned app (its icon is already in the Dock) gets none; unpinned apps keep theirs
                 if (!windowCapture && seen[keyOf(appOf(tl))]) continue;
                 var e3 = lookup(appOf(tl));
