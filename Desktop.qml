@@ -827,6 +827,9 @@ Scope {
                         dropTarget: w.dropPath === modelData.path
                         dragging: moving
                         source: root.iconSourceFor(modelData)
+                        label: root.labelFor(modelData)
+                        accent: root.accent
+                        roundIcon: modelData.isApp && root.appRawIcons[modelData.path] === true
                         emoji: modelData.isDir ? (root.folderEmoji[modelData.path] || "") : ""
                     }
                 }
@@ -1190,7 +1193,7 @@ Scope {
                             spacing: Math.round(4 * previewSheet.k)
                             Text {
                                 width: parent.width
-                                text: previewSheet.item ? (previewSheet.item.isApp ? previewSheet.item.name.replace(/\.desktop$/i, "") : previewSheet.item.name) : ""
+                                text: root.labelFor(previewSheet.item)
                                 color: previewSheet.fg
                                 font.family: root.fam; font.weight: Font.DemiBold; font.pixelSize: Math.max(11, Math.round(15 * previewSheet.k))
                                 wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideMiddle
@@ -1726,6 +1729,13 @@ Scope {
         return Quickshell.iconPath("application-x-executable", true);
     }
     property var iconQueue: []
+    property var appNames: ({})          // .desktop path -> its Name= (the label shown under it)
+    property var appRawIcons: ({})       // .desktop path -> true when Icon= is a plain picture file (rounded like an app icon)
+    function labelFor(it) {
+        if (!it) return "";
+        if (it.isApp) return appNames[it.path] !== undefined ? appNames[it.path] : it.name.replace(/\.desktop$/i, "");
+        return it.name;
+    }
     property var appIconNames: ({})
     Timer {
         id: iconTimer
@@ -1734,7 +1744,12 @@ Scope {
             if (root.iconQueue.length === 0) return;
             var p = root.iconQueue.shift();
             iconProc.pending = p;
-            iconProc.command = ["sh", "-c", "grep -m1 '^Icon=' \"$1\" | cut -d= -f2-", "sh", p];
+            // line 1: Icon=, line 2: the app's name (Name[<lang>]= first, then Name=), as Finder labels app shortcuts
+            iconProc.command = ["sh", "-c", "i=$(grep -m1 '^Icon=' \"$1\" | cut -d= -f2-); printf '%s\\n' \"$i\"; "
+                                + "l=${LANG%%_*}; { grep -m1 \"^Name\\[$l\\]=\" \"$1\" || grep -m1 '^Name=' \"$1\"; } | cut -d= -f2-; "
+                                // line 3: "themed" when the macOS icon theme draws this app (its own squircle); else the picture is rounded
+                                + "for d in \"$HOME/.local/share/icons\" /usr/share/icons; do for t in MacTahoe MacTahoe-dark WhiteSur WhiteSur-dark; do "
+                                + "ls \"$d/$t/apps/scalable/$i.svg\" >/dev/null 2>&1 && { echo themed; exit 0; }; done; done; echo raw", "sh", p];
             iconProc.running = true;
         }
     }
@@ -1743,7 +1758,10 @@ Scope {
         property string pending: ""
         stdout: StdioCollector {
             onStreamFinished: {
-                var name = text.trim(), m = {};
+                var lines = String(text).split("\n"), name = (lines[0] || "").trim(), m = {};
+                var label = (lines[1] || "").trim();
+                if (label !== "") { var ln = {}; for (var k3 in root.appNames) ln[k3] = root.appNames[k3]; ln[iconProc.pending] = label; root.appNames = ln; }
+                if (name !== "" && (lines[2] || "").trim() === "raw") { var rw = {}; for (var k4 in root.appRawIcons) rw[k4] = root.appRawIcons[k4]; rw[iconProc.pending] = true; root.appRawIcons = rw; }
                 for (var k in root.appIcons) m[k] = root.appIcons[k];
                 m[iconProc.pending] = name === "" ? Quickshell.iconPath("application-x-executable", true)
                                     : (name.charAt(0) === "/" ? "file://" + name : Quickshell.iconPath(name, true));

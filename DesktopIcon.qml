@@ -2,6 +2,7 @@
 //
 // Selected look: a frosted, translucent grey rounded square behind the icon with a light rim (no accent colour).
 import QtQuick
+import QtQuick.Effects
 
 Item {
     id: ic
@@ -14,6 +15,9 @@ Item {
     property bool dropTarget: false      // another icon is being dragged over this one
     property bool dragging: false
     property string emoji: ""            // emoji shown on a folder ("" = none)
+    property string label: ""            // the name shown under it (an app shortcut's Name=, not its file name)
+    property color accent: "#0A84FF"
+    property bool roundIcon: false       // a plain square picture (games' Icon= files): rounded like a macOS app icon
 
     readonly property int pad: 10
     readonly property int boxSize: iconSize + 2 * pad
@@ -55,11 +59,23 @@ Item {
     }
 
     // ── the icon itself: app icon, folder, image thumbnail or a plain document ──
+    // plain square pictures: drawn a bit smaller (themed icons have that margin built in) inside a squircle,
+    // as macOS 26 does with icons that are not app-icon shaped
+    Item {
+        id: roundMask
+        visible: false
+        layer.enabled: ic.roundIcon
+        width: img.width; height: img.height
+        Rectangle { anchors.fill: parent; radius: width * 0.225; color: "white" }
+    }
     Image {
         id: img
+        readonly property real inset: ic.roundIcon ? Math.round(ic.iconSize * 0.09) : 0
         anchors.horizontalCenter: parent.horizontalCenter
-        y: ic.pad
-        width: ic.iconSize; height: ic.iconH
+        y: ic.pad + inset
+        width: ic.iconSize - 2 * inset; height: ic.iconH - 2 * inset
+        layer.enabled: ic.roundIcon
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: roundMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
         asynchronous: true; cache: true; smooth: true; mipmap: true
         fillMode: ic.item && ic.item.kind === "Image" ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         sourceSize: Qt.size(ic.iconSize * 2, ic.iconSize * 2)
@@ -76,15 +92,29 @@ Item {
         renderType: Text.QtRendering
     }
 
-    // ── name ──
+    // ── name: as Finder: 12 px, white with a soft shadow; selected = white on a blue rounded label ──
+    Rectangle {
+        visible: ic.selected
+        anchors.horizontalCenter: name.horizontalCenter
+        y: name.y - 1
+        width: Math.min(ic.width - 4, name.paintedWidth + 10)
+        height: name.paintedHeight + 2
+        radius: 5
+        color: ic.accent
+    }
     Text {
+        id: name
         anchors.horizontalCenter: parent.horizontalCenter
         y: ic.boxH + 3
-        width: parent.width - 8
+        width: parent.width - 10
         horizontalAlignment: Text.AlignHCenter
         maximumLineCount: 2; wrapMode: Text.Wrap; elide: Text.ElideMiddle
-        text: ic.item ? (ic.item.isApp ? ic.item.name.replace(/\.desktop$/i, "") : ic.item.name) : ""
-        color: "white"; font.family: ic.fam; font.pixelSize: 11
-        style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.55)
+        text: ic.label !== "" ? ic.label : (ic.item ? (ic.item.isApp ? ic.item.name.replace(/\.desktop$/i, "") : ic.item.name) : "")
+        color: "white"; font.family: ic.fam; font.pixelSize: 12; font.weight: Font.Medium
+        layer.enabled: !ic.selected
+        layer.effect: MultiEffect {
+            shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, 0.85)
+            shadowBlur: 0.35; shadowVerticalOffset: 1; shadowHorizontalOffset: 0
+        }
     }
 }
