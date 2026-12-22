@@ -16,7 +16,7 @@ pdset() {   # powerdevilrc [$1][Display] $2 = $3 (empty: back to the default)
 }
 pdreload() { qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.reparseConfiguration >/dev/null 2>&1 || true; }
 reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
-MAC_ICONS=WhiteSur-dark
+MAC_ICONS=MacTahoe-dark    # macOS 26 (Tahoe) icons; WhiteSur-dark (Big Sur) before
 seticons() {   # KDE icon theme (kdeglobals); running apps pick it up from the KIconLoader signal
     if [ -n "$1" ]; then kwriteconfig6 --file kdeglobals --group Icons --key Theme "$1"; else kwriteconfig6 --file kdeglobals --group Icons --key Theme --delete; fi
     dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true
@@ -74,8 +74,10 @@ apply)
     # (saved separately: older saves had no icon theme)
     grep -q '^icons=' "$ST/kwin.saved" 2>/dev/null || echo "icons=$(kreadconfig6 --group Icons --key Theme)" >> "$ST/kwin.saved"
     # macOS-style app icons (squircles) everywhere in this session, when WhiteSur is installed
-    for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
-        [ -d "$d/$MAC_ICONS" ] && { seticons "$MAC_ICONS"; break; }
+    for i in "$MAC_ICONS" WhiteSur-dark; do
+        for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+            [ -d "$d/$i" ] && { seticons "$i"; break 2; }
+        done
     done
     # macOS-looking app windows: Qt apps through Kvantum (WhiteSur), GTK 3 apps WhiteSur-Dark, libadwaita (GTK 4) apps
     # WhiteSur's CSS. Saved first (older saves had none of these), put back by "restore".

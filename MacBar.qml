@@ -816,7 +816,9 @@ Scope {
     // (inline components don't see ids of this file, so everything arrives through properties / `t` = palette)
 
     // Hand-drawn monochrome glyphs on an 18×18 grid (no icon theme needed)
-    component Glyph: Canvas {
+    // drawn at twice its size and scaled down smoothly (2x2 supersampling): at 1x on a 1080p screen the strokes were
+    // stair-stepped and looked cheap next to macOS's symbols
+    component Glyph: Item {
         id: gl
         property string kind: ""
         property color color: "white"
@@ -834,6 +836,14 @@ Scope {
         onZoomChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
+        function requestPaint() { cv.requestPaint(); }
+        Canvas {
+        id: cv
+        width: Math.max(1, Math.ceil(gl.width * 2)); height: Math.max(1, Math.ceil(gl.height * 2))
+        scale: 0.5
+        transformOrigin: Item.TopLeft
+        smooth: true
+        antialiasing: true
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
@@ -1196,6 +1206,7 @@ Scope {
                     ctx.beginPath(); ctx.arc(9, 14.4, 4.2, PI * 1.22, PI * 1.78, false); ctx.stroke();
                 }
             }
+        }
         }
     }
 
