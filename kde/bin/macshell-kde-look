@@ -68,6 +68,7 @@ apply)
             echo "right=$(kw org.kde.kdecoration2 ButtonsOnRight)"
             echo "tabbox=$(kw TabBox LayoutName)"
             echo "appmode=$(kw TabBox ApplicationsMode)"
+            echo "tbhl=$(kw TabBox HighlightWindows)"
         } > "$ST/kwin.saved"
         touch "$MARK"
     fi
@@ -131,6 +132,9 @@ apply)
     ln -sfn "$(cd "$(dirname "$0")/../kwin-tabbox/macshell_switcher" && pwd)" "$HOME/.local/share/kwin/tabbox/macshell_switcher"
     kwset TabBox LayoutName macshell_switcher   # NB: KWin caches a layout's QML until it restarts: a changed layout needs a new Id
     kwset TabBox ApplicationsMode 1
+    # no "highlight the selected window" while switching (macOS has none; it also faded MacShell's own switcher)
+    grep -q '^tbhl=' "$ST/kwin.saved" 2>/dev/null || echo "tbhl=$(kw TabBox HighlightWindows)" >> "$ST/kwin.saved"
+    kwset TabBox HighlightWindows false
     # the rounded-corners effect must leave MacShell's own surfaces (class quickshell, "normal windows" to KWin) alone:
     # it gave the menu bar rounded screen corners and an outline. Harmless outside MacShell, so it is never undone.
     ex=$(kreadconfig6 --file kwinrc --group Round-Corners --key Exclusions)
@@ -204,6 +208,7 @@ PY
     kwset org.kde.kdecoration2 ButtonsOnRight "$(get right)"
     kwset TabBox LayoutName "$(get tabbox)"
     kwset TabBox ApplicationsMode "$(get appmode)"
+    grep -q '^tbhl=' "$ST/kwin.saved" && kwset TabBox HighlightWindows "$(get tbhl)"
     grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
     if grep -q '^f_font=' "$ST/kwin.saved"; then
         for k in font menuFont toolBarFont smallestReadableFont fixed; do

@@ -5086,6 +5086,7 @@ Scope {
     // switching; MacShell only shows what KWin's list holds: v = { open, index, items: [{ id, app, caption }] }
     property bool swFromKwin: false
     function kdeSwitcher(v) {
+        console.log("[switcher] kde", JSON.stringify(v).slice(0, 300));
         if (!v || !v.open) { if (root.swFromKwin) { root.swOpen = false; root.swFromKwin = false; } return; }
         var apps = [], its = v.items || [];
         for (var i = 0; i < its.length; i++) {
