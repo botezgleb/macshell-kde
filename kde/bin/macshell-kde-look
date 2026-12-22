@@ -56,7 +56,10 @@ apply)
     if [ -d "$HOME/.config/Kvantum/WhiteSur" ] && command -v kvantummanager >/dev/null 2>&1; then
         kwriteconfig6 --file "$HOME/.config/Kvantum/kvantum.kvconfig" --group General --key theme WhiteSurLiquidDark
         kwriteconfig6 --notify --group KDE --key widgetStyle kvantum
-        command -v plasma-apply-colorscheme >/dev/null && plasma-apply-colorscheme WhiteSurLiquidDark >/dev/null 2>&1
+        # MacShell Dark = WhiteSur Liquid Dark with the title bar in the toolbar's colour (kde/look/MacShellDark.colors)
+        mkdir -p "$HOME/.local/share/color-schemes"
+        cp -f "$(dirname "$(readlink -f "$0")")/../look/MacShellDark.colors" "$HOME/.local/share/color-schemes/MacShellDark.colors" 2>/dev/null
+        command -v plasma-apply-colorscheme >/dev/null && { plasma-apply-colorscheme MacShellDark >/dev/null 2>&1 || plasma-apply-colorscheme WhiteSurLiquidDark >/dev/null 2>&1; }
     fi
     if [ -d "$HOME/.themes/WhiteSur-Dark" ]; then
         sleep 1   # the colour scheme change makes KDE rewrite the GTK files: write ours after it
@@ -65,6 +68,11 @@ apply)
         printf '@import url("file://%s/.themes/WhiteSur-Dark/gtk-4.0/gtk-dark.css");\n' "$HOME" > "$HOME/.config/gtk-4.0/gtk.css"
     fi
     klassy-settings -w "Eaten Fruits" >/dev/null 2>&1 || true
+    # macOS title bars: opaque (one bar with the toolbar, no wallpaper showing through), grey traffic lights when inactive
+    kwriteconfig6 --file klassy/klassyrc --group TitleBarOpacity --key TitleBarOpacityActive 100
+    kwriteconfig6 --file klassy/klassyrc --group TitleBarOpacity --key TitleBarOpacityInactive 100
+    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonBackgroundColorsInactive TitleBarText
+    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonBackgroundOpacityInactive 30
     kwset org.kde.kdecoration2 library org.kde.klassy
     kwset org.kde.kdecoration2 theme Klassy
     kwset org.kde.kdecoration2 ButtonsOnLeft XIA
