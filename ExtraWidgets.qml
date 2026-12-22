@@ -227,6 +227,7 @@ Item {
             Grid {
                 visible: !parent.med
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: list.length <= 1 ? -12 : 0
                 // one battery is a single column, otherwise the empty second column throws the ring off centre
                 columns: Math.min(2, Math.max(1, Math.min(4, list.length)))
                 spacing: 14
@@ -235,7 +236,17 @@ Item {
                     delegate: Item {
                         required property int index
                         readonly property var b: list[index]
-                        width: 58; height: 58
+                        // one battery (this laptop): a bigger ring with the percentage under it, as on a Mac
+                        readonly property bool solo: list.length <= 1
+                        width: solo ? 84 : 58; height: solo ? 84 : 58
+                        Text {
+                            visible: parent.solo && !!parent.b
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.bottom; anchors.topMargin: 8
+                            text: parent.b ? parent.b.pct + "%" : ""
+                            color: ctx ? ctx.fg : "white"
+                            font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 17; font.weight: Font.DemiBold
+                        }
                         Canvas {
                             anchors.fill: parent
                             property real pct: b ? b.pct : 0
@@ -671,7 +682,7 @@ Item {
                             checked: arow.modelData.on
                             accent: ctx && ctx.mono ? ca.fg : "#30D158"
                             offColor: Qt.rgba(0.5, 0.5, 0.5, 0.35)
-                            material: root.bar ? root.bar.material : "liquid"
+                            material: (root.bar && root.bar.material) ? root.bar.material : "liquid"
                             onToggled: v => { if (ca.ck) ca.ck.setAlarmOn(arow.modelData.id, v); }
                         }
                     }

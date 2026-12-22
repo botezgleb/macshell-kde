@@ -179,10 +179,39 @@ Item {
                 editing: host.editing
             }
         }
+        Component {
+            id: cardVisual
+            CardWidget {
+                scaleF: host.widgetScale
+                style: wstyle
+                size: wsize
+                mode: wmode
+                fam: host.fontFamily
+                screenX: v.sx; screenY: v.sy
+                content: host.extras ? host.extras.comp(v.wtype) : null
+                glassReady: host.glassState === "ready"
+                shaderUrl: "file://" + host.glassShaderOut
+                wallUrl: host.fileUrl(host.wallpaperFor(v.sname))
+                wallVideo: host.liveWallVideo
+                wallPaused: host.liveWallPaused
+                screenW: v.sw
+                screenH: v.sh
+                glassOpacity: host.glassOpacity
+                glassBlur: host.glassBlur
+                glassLiquid: host.glassLiquid
+                glassRim: host.glassRim
+                borderTint: host.borderTint
+                glassGrain: host.glassGrain
+                darkGlass: host.darkGlass
+                editing: host.editing
+                onGlassFailed: host.glassState = "failed"
+            }
+        }
         Loader {
             id: visual
             anchors.fill: parent
-            sourceComponent: wtype === "calendar" ? calendarVisual
+            sourceComponent: host.isExtra && host.isExtra(wtype) ? cardVisual
+                           : wtype === "calendar" ? calendarVisual
                            : (wtype === "clock" ? clockVisual
                            : (wtype === "player" ? playerVisual
                            : (wtype === "image" ? imageVisual : weatherVisual)))

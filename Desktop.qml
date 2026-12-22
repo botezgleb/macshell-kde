@@ -939,8 +939,9 @@ Scope {
                     property var menuModel: []
                     function buildModel(it) {
                         var a = dctx.app, hasDir = a.selectedItems().some(function (x) { return x.isDir; });
-                        if (it && it.widget) return [{ t: "Widget Settings\u2026", k: "widgets" }];
+                        if (it && it.widget) return [{ t: "Edit Widgets\u2026", k: "editwidgets" }, { t: "Widget Settings\u2026", k: "widgets" }];
                         if (!it) return [{ t: "New Folder", k: "newfolder" }, { t: "Add Folder to Desktop\u2026", k: "link" },
+                                         { t: "sep" }, { t: "Edit Widgets\u2026", k: "editwidgets" },
                                          { t: "sep" }, { t: "Desktop Settings\u2026", k: "settings" }, { t: "Change Wallpaper\u2026", k: "wallpaper" }];
                         var m = [{ t: "Open", k: "open" }];
                         if (a.selectionCount <= 1) { m.push({ t: "Quick Preview", k: "ql" }); m.push({ t: "Rename\u2026", k: "rename" }); }
@@ -967,6 +968,7 @@ Scope {
                         else if (k === "link") linkSheet.begin();
                         else if (k === "settings" && a.dock) a.dock.openPrefs("dock");
                         else if (k === "widgets" && a.dock) a.dock.openPrefs("widgets");
+                        else if (k === "editwidgets" && a.hub && a.hub.widgets) a.hub.widgets.editing = true;
                         else if (k === "glyph") glyphSheet.begin(sel.filter(function (s2) { return s2.isDir; }).map(function (s2) { return s2.path; }));
                         else if (k === "emoji") emojiSheet.begin(sel.filter(function (s2) { return s2.isDir; }));
                         else if (k.indexOf("color:") === 0) {

@@ -56,7 +56,15 @@ Scope {
     property int rev: 0                    // bumped on every change to the list, so Settings bindings can re-evaluate count()
 
     readonly property var styleNames: ({ liquid: "Liquid Glass", normal: "Normal", light: "Light", dark: "Dark" })
-    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image" })
+    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image",
+                                        batteries: "Batteries", notes: "Notes", photos: "Photos", reminders: "Reminders",
+                                        alarms: "Alarms", stocks: "Stocks" })
+    // widgets drawn on a CardWidget with their contents from ExtraWidgets.qml (upstream shipped them but never wired them in)
+    readonly property var extraTypes: ["batteries", "notes", "photos", "reminders", "alarms", "stocks"]
+    function isExtra(t) { return extraTypes.indexOf(t) >= 0; }
+    readonly property var allTypes: ["weather", "calendar", "clock", "player", "image"].concat(extraTypes)
+    property alias extras: extrasItem
+    ExtraWidgets { id: extrasItem; host: root }
     readonly property var sizeNames: ({ small: "Small", medium: "Medium", large: "Large" })
     function dims(size) {
         var b = size === "large" ? [375, 385] : (size === "medium" ? [395, 185] : [185, 185]);
@@ -119,8 +127,9 @@ Scope {
     }
     function firstFreeSlot(size, skipId) {
         var ss = screenSize(), g = gridInfo(ss[0], ss[1]), span = spans(size);
-        for (var row = 0; row <= g.rows - span[1]; row++)
-            for (var col = g.cols - span[0]; col >= 0; col--) {
+        // from the top left, down the left side first: the desktop icons live on the right
+        for (var col = 0; col <= g.cols - span[0]; col++)
+            for (var row = 0; row <= g.rows - span[1]; row++) {
                 var p = validSlot(size, col, row, skipId, g, ss[0], ss[1]);
                 if (p) return p;
             }
@@ -326,7 +335,7 @@ Scope {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {
                 var w = o.widgets[i];
-                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image")) continue;
+                if (!w || root.allTypes.indexOf(w.type) < 0) continue;
                 wmodel.append({ wid: String(w.id || ("w" + i)), wtype: w.type,
                                 wstyle: w.type === "image" ? "normal" : (w.type === "clock" || w.type === "player")
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
@@ -377,7 +386,8 @@ Scope {
         var r = rev, out = [];
         for (var i = 0; i < wmodel.count; i++) {
             var m = wmodel.get(i);
-            if (m.wtype !== "player") continue;
+            // widgets that take clicks outside edit mode: the Player's buttons, Reminders' tick boxes, Alarms (opens Clock)
+            if (m.wtype !== "player" && m.wtype !== "reminders" && m.wtype !== "alarms") continue;
             var d = dims(m.wsize);
             out.push([m.wx, m.wy, d[0], d[1]]);
         }
@@ -712,12 +722,15 @@ Scope {
 
             WlrLayershell.namespace: "macwidgets"
             WlrLayershell.layer: WlrLayer.Bottom
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            // keyboard only while editing (Esc ends it)
+            // (and on demand for typing a new reminder)
+            WlrLayershell.keyboardFocus: (root.editing || (root.rev >= 0 && root.count("reminders") > 0)) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
             // click-through unless editing; only the Player widgets (up to 4) take clicks, for their buttons
             mask: Region {
                 item: root.editing ? ui : null
-                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 } ]
+                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 },
+                           Region { item: hit4 }, Region { item: hit5 } ]
             }
 
             Item {
@@ -728,6 +741,8 @@ Scope {
                 Item { id: hit1; x: root.pr(1, 0); y: root.pr(1, 1); width: root.pr(1, 2); height: root.pr(1, 3) }
                 Item { id: hit2; x: root.pr(2, 0); y: root.pr(2, 1); width: root.pr(2, 2); height: root.pr(2, 3) }
                 Item { id: hit3; x: root.pr(3, 0); y: root.pr(3, 1); width: root.pr(3, 2); height: root.pr(3, 3) }
+                Item { id: hit4; x: root.pr(4, 0); y: root.pr(4, 1); width: root.pr(4, 2); height: root.pr(4, 3) }
+                Item { id: hit5; x: root.pr(5, 0); y: root.pr(5, 1); width: root.pr(5, 2); height: root.pr(5, 3) }
 
                 Rectangle {   // slight dim while editing
                     anchors.fill: parent
@@ -735,6 +750,14 @@ Scope {
                     opacity: root.editing ? 0.16 : 0
                     Behavior on opacity { NumberAnimation { duration: 200 } }
                 }
+                // a click on the empty desktop or Esc ends editing, as on a Mac
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: root.editing
+                    onClicked: root.editing = false
+                }
+                focus: root.editing
+                Keys.onEscapePressed: root.editing = false
 
                 Repeater {   // free Small-sized grid cells; Medium and Large snap across 2-cell footprints
                     model: {
@@ -875,6 +898,88 @@ Scope {
                             MouseArea { id: minusMa; anchors.fill: parent; onClicked: root.removeWidget(ww.wid) }
                         }
                     }
+                }
+
+                // ── the widget gallery (edit mode), at the bottom as on a Mac: click a widget to add it, Done to finish ──
+                Rectangle {
+                    id: gallery
+                    readonly property var items: [
+                        { t: "weather",  n: "Weather",   s: "liquid" }, { t: "calendar", n: "Calendar",  s: "liquid" },
+                        { t: "clock",    n: "Clock",     s: "liquid" }, { t: "player",   n: "Music",     s: "liquid" },
+                        { t: "batteries",n: "Batteries", s: "liquid" }, { t: "notes",    n: "Notes",     s: "liquid" },
+                        { t: "reminders",n: "Reminders", s: "liquid" }, { t: "photos",   n: "Photos",    s: "liquid" },
+                        { t: "alarms",   n: "Alarms",    s: "liquid" }, { t: "stocks",   n: "Stocks",    s: "liquid" },
+                        { t: "image",    n: "Image",     s: "normal" } ]
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: root.editing ? parent.height - height - 96 : parent.height + 20
+                    Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                    visible: root.editing || y < parent.height
+                    width: galRow.width + 36
+                    height: 132
+                    radius: 26
+                    color: Qt.rgba(0.11, 0.11, 0.13, 0.88)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.14)
+                    MouseArea { anchors.fill: parent }          // clicks on the panel don't end editing
+                    Text {
+                        x: 20; y: 12
+                        text: I18n.tr("Add Widget")
+                        color: Qt.rgba(1, 1, 1, 0.6)
+                        font.family: root.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold
+                    }
+                    Row {
+                        id: galRow
+                        x: 18; y: 34
+                        spacing: 8
+                        Repeater {
+                            model: gallery.items
+                            delegate: Item {
+                                id: gi
+                                required property var modelData
+                                width: 74; height: 86
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: 56; height: 56; radius: 15
+                                    color: giMa.pressed ? Qt.rgba(1, 1, 1, 0.26) : (giMa.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.10))
+                                    border.width: 1
+                                    border.color: Qt.rgba(1, 1, 1, 0.16)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: ({ weather: "\u2601\uFE0F", calendar: "\uD83D\uDCC5", clock: "\uD83D\uDD52", player: "\uD83C\uDFB5",
+                                                 batteries: "\uD83D\uDD0B", notes: "\uD83D\uDCDD", reminders: "\u2611\uFE0F", photos: "\uD83C\uDF04",
+                                                 alarms: "\u23F0", stocks: "\uD83D\uDCC8", image: "\uD83D\uDDBC\uFE0F" })[gi.modelData.t]
+                                        font.pixelSize: 26
+                                    }
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 62
+                                    text: I18n.tr(gi.modelData.n)
+                                    color: "white"
+                                    font.family: root.fontFamily; font.pixelSize: 11
+                                }
+                                MouseArea {
+                                    id: giMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        if (gi.modelData.t === "image") root.pickImage("", "small");
+                                        else root.addWidget(gi.modelData.t, gi.modelData.s, "small", "");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle {   // Done
+                    anchors.left: gallery.right; anchors.leftMargin: 14
+                    anchors.verticalCenter: gallery.verticalCenter
+                    visible: gallery.visible
+                    opacity: root.editing ? 1 : 0
+                    width: doneText.width + 34; height: 34; radius: 17
+                    color: doneMa.pressed ? "#0060D0" : "#0A84FF"
+                    Text { id: doneText; anchors.centerIn: parent; text: I18n.tr("Done"); color: "white"; font.family: root.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    MouseArea { id: doneMa; anchors.fill: parent; onClicked: root.editing = false }
                 }
             }
         }
