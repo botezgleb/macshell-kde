@@ -4464,6 +4464,7 @@ Scope {
     // Receives org.freedesktop.Notifications on D-Bus (stop dunst / mako / swaync first — only one daemon can own the name).
     // IPC: qs -c MacShell ipc call notifications open | close | clear   (opens on the focused screen)
     signal notifPopRequest(bool open)
+    signal notifCenterRequest()           // the Notification Center (notifications + calendar), as the clock opens it
     property bool notifDnd: false            // Do Not Disturb: still stored in the centre, but no popups
     property real notifBlur: 14              // blur of the notification glass (smooth two-pass Gaussian, same method as the Blur slider)
     property int notifUnread: 0
@@ -5129,6 +5130,8 @@ Scope {
                 anchors.fill: parent
 
                 property string pop: ""          // "", apple, app, file, edit, view, window, help, cc, cal
+                // Notification Center as on a Mac: the clock opens the notifications with the calendar under them
+                property bool ncCal: false
                 property real menuX: 0
                 // anchors that only the dropdown menus / the tray menu write, so opening another popover (which overwrites menuX)
                 // can't move a menu that is still fading out
@@ -5360,7 +5363,14 @@ Scope {
                     target: root
                     function onNotifPopRequest(open) {
                         if (!ui.toastScreen) return;
+                        if (open) ui.ncCal = false;
                         if (open) ui.openPop("notif", bellBtn.visible ? bellBtn.mapToItem(ui, 0, 0).x : ui.width - 60); else if (ui.pop === "notif") ui.pop = "";
+                    }
+                    function onNotifCenterRequest() {
+                        if (!ui.toastScreen) return;
+                        var d = new Date(); ui.calYear = d.getFullYear(); ui.calMonth = d.getMonth();
+                        ui.ncCal = true;
+                        ui.openPop("notif", clockBtn.mapToItem(ui, 0, 0).x + clockBtn.width - 26);
                     }
                 }
                 function openPop(name, x) {
@@ -6163,7 +6173,7 @@ Scope {
                                 width: 7; height: 7; radius: 3.5
                                 color: "#FF453A"
                             }
-                            MouseArea { anchors.fill: parent; onClicked: ui.openPop("notif", bellBtn.mapToItem(ui, 0, 0).x) }
+                            MouseArea { anchors.fill: parent; onClicked: { ui.ncCal = false; ui.openPop("notif", bellBtn.mapToItem(ui, 0, 0).x); } }
                         }
                         // wifi
                         Item {
@@ -6245,7 +6255,15 @@ Scope {
                                 verticalAlignment: Text.AlignVCenter
                                 anchors.verticalCenterOffset: 0.5
                             }
-                            MouseArea { anchors.fill: parent; onClicked: ui.openPop("cal", 0) }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    if (ui.pop === "notif" && !ui.ncCal) { ui.ncCal = true; return; }
+                                    var d = new Date(); ui.calYear = d.getFullYear(); ui.calMonth = d.getMonth();
+                                    ui.ncCal = true;
+                                    ui.openPop("notif", clockBtn.mapToItem(ui, 0, 0).x + clockBtn.width - 26);
+                                }
+                            }
                         }
                     }
                 }
@@ -6780,7 +6798,7 @@ Scope {
                         opacity: notifPop.chrome
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.tr("Notification system")
+                            text: I18n.tr("Notification Center")
                             color: pal.fg
                             font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 17; font.weight: Font.DemiBold
                         }
@@ -8058,13 +8076,17 @@ Scope {
                 Item {
                     id: cal
                     z: 10
-                    width: 310
+                    // in the Notification Center (the clock) it sits under the notifications, as wide as they are
+                    readonly property bool inNc: ui.pop === "notif" && ui.ncCal
+                    readonly property bool shown: ui.pop === "cal" || inNc
+                    width: ui.ncCal ? notifPop.fullW : 310
                     height: calCol.height + 28
                     x: Math.max(6, ui.width - width - 8)
-                    y: root.barH + 6
-                    opacity: ui.pop === "cal" ? 1 : 0
+                    y: ui.ncCal ? notifPop.dstY + notifPop.fullH * root.barPopupScale + 10 : root.barH + 6
+                    Behavior on y { enabled: cal.shown; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
+                    opacity: shown ? 1 : 0
                     visible: opacity > 0
-                    scale: root.barPopupScale * (ui.pop === "cal" ? 1 : 0.96)
+                    scale: root.barPopupScale * (shown ? 1 : 0.96)
                     transformOrigin: Item.TopRight
                     Behavior on opacity { NumberAnimation { duration: 110 } }
                     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }

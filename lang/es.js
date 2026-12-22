@@ -368,6 +368,7 @@ var strings = {
     "Off = Do Not Disturb: notifications still go to Notification Center, without banners": "Off = No molestar: las notificaciones van al Centro sin avisos",
     "Play sound for notifications": "Sonido en notificaciones",
     "Notification system": "Sistema de notificaciones",
+    "Notification Center": "Centro de notificaciones",
     "Send Test Notification": "Enviar notificación de prueba",
     "Test notification": "Notificación de prueba",
     "Notifications are working": "Las notificaciones funcionan",

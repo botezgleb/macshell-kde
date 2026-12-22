@@ -447,6 +447,7 @@ ShellRoot {
         target: "notifications"
         function open(): void { macBar.notifPopRequest(true); }
         function close(): void { macBar.notifPopRequest(false); }
+        function center(): void { macBar.notifCenterRequest(); }
         function clear(): void { macBar.notifClearAnimated(); }
         // the lock screen: a notification swiped away
         function dismiss(id: int): void { macBar.notifDelete(id); macBar.notifUnread = Math.max(0, macBar.notifUnread - 1); }

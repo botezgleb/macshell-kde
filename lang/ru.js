@@ -369,6 +369,7 @@ var strings = {
     "Off = Do Not Disturb: notifications still go to Notification Center, without banners": "Выкл. = «Не беспокоить»: уведомления попадают в Центр уведомлений, но без баннеров",
     "Play sound for notifications": "Звук для уведомлений",
     "Notification system": "Система уведомлений",
+    "Notification Center": "Центр уведомлений",
     "Send Test Notification": "Отправить тестовое уведомление",
     "Test notification": "Тестовое уведомление",
     "Notifications are working": "Уведомления работают",
