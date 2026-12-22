@@ -1192,6 +1192,7 @@ Scope {
     // Liquid Glass slab (liquidglass.frag) or a flat translucent fallback
     component LGlass: Item {
         id: g
+        KdeBlur { radius: g.cornerR }       // KDE port: KWin blurs what is behind this slab
         property Item backdrop: null
         property url shaderUrl: ""
         property bool liquid: false
@@ -1453,6 +1454,7 @@ Scope {
     // One Liquid Glass slab (tile, button, pill, panel) sampling the shared backdrop of its GlassCtx
     component GGlass: Item {
         id: gg
+        KdeBlur { radius: gg.cornerR }      // KDE port: KWin blurs what is behind this slab
         required property var gx
         property real cornerR: 22
         property real thickness: 24
@@ -5032,6 +5034,9 @@ Scope {
 
         PanelWindow {
             id: win
+            // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
             property var modelData: perScreen.modelData
             screen: perScreen.modelData
 
@@ -5398,9 +5403,14 @@ Scope {
                         x: 0; y: 0
                         width: win.modelData.width
                         height: win.modelData.height
-                        Rectangle { x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
+                        // KDE port: no opaque base and no wallpaper copy. KWin cannot hand MacShell pictures of the windows, so a
+                        // backdrop made of the wallpaper showed the wallpaper even where a window really sits (garish smears).
+                        // Instead the glass stays see-through and KWin blurs what is REALLY behind it (BackgroundEffect.blurRegion
+                        // on each glass window); the Liquid Glass shader still draws the tint, rim, highlights and edge.
+                        Rectangle { visible: !root.onKde; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
                         ShaderEffectSource {
                             id: flatSrc
+                            visible: !root.onKde
                             anchors.fill: parent
                             sourceItem: bd
                             live: bd.hostShown && flatRoot.needed
@@ -5408,10 +5418,10 @@ Scope {
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
                     Item {
                         id: bd
                         // never drawn on screen: only captured by the glass (a ShaderEffectSource ignores its source's own
@@ -8900,6 +8910,9 @@ Scope {
         // ═════════ Window switcher (ALT + TAB) lives in its OWN layer (namespace "macswitch") ═════════
         PanelWindow {
             id: swWin
+            // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
             screen: perScreen.modelData
             visible: (root.swOpen && ui.toastScreen) || swPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
@@ -9073,6 +9086,9 @@ Scope {
         // ═════════ Wallpaper picker (CTRL + ALT + W) lives in its OWN layer (namespace "macwall") ═════════
         PanelWindow {
             id: wpWin
+            // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
             screen: perScreen.modelData
             visible: (root.wpOpen && ui.toastScreen) || wpPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
@@ -9465,6 +9481,9 @@ Scope {
         // Hyprland: `layerrule = noanim, macosd` keeps its fade clean.
         PanelWindow {
             id: osdWin
+            // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
             screen: perScreen.modelData
             readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0)
             visible: shown
@@ -9566,6 +9585,9 @@ Scope {
         // "macspot" and leave "macbar" without blur.
         PanelWindow {
             id: spotWin
+            // KDE port: glass slabs inside add their shapes here (KdeBlur.qml); KWin blurs behind them
+            property var kdeBlur: []
+            BackgroundEffect.blurRegion: Region { regions: kdeBlur }
             screen: perScreen.modelData
             // Mapped only while open (or fading out) and on the Overlay layer, so it shows above fullscreen windows: changing the
             // layer of an already-mapped surface is ignored by Hyprland, so it cannot just stay mapped on Top. The glass backdrop
