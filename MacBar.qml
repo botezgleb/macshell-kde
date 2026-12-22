@@ -5086,11 +5086,14 @@ Scope {
     // switching; MacShell only shows what KWin's list holds: v = { open, index, items: [{ id, app, caption }] }
     property bool swFromKwin: false
     function kdeSwitcher(v) {
-        console.log("[switcher] kde", JSON.stringify(v).slice(0, 300));
         if (!v || !v.open) { if (root.swFromKwin) { root.swOpen = false; root.swFromKwin = false; } return; }
         var apps = [], its = v.items || [];
+        // KWin's "desktopName" role is the virtual desktop's name, so the app comes from the bridge's window list
+        var byAddr = {}, cs = (root.hub && root.hub.kwin) ? (root.hub.kwin.clients || []) : [];
+        for (var c = 0; c < cs.length; c++) byAddr[String(cs[c].address)] = cs[c];
         for (var i = 0; i < its.length; i++) {
-            var id = its[i].app || "", e = id !== "" ? root.lookup(id) : null;
+            var cl = byAddr["0x" + its[i].id];
+            var id = cl ? String(cl.desktopFile || cl["class"] || "") : "", e = id !== "" ? root.lookup(id) : null;
             apps.push({ appId: id !== "" ? id : "application-x-executable", cls: id, name: e ? e.name : (its[i].caption || id),
                         icon: e ? e.icon : "", win: null, count: 1, addr: "0x" + its[i].id });
         }
@@ -5659,7 +5662,8 @@ Scope {
                         ListModel { id: wm }
                         // KDE port: ask KWin for pictures of the windows here while a popover / the Control Center / the app
                         // switcher / Spotlight / the wallpaper picker is open
-                        readonly property bool kdeWant: root.onKde && (ui.anyVisible || swWin.visible || spotWin.openish || wpWin.visible || levelOsd.visible)
+                        // (not for the app switcher: the bridge is busy capturing for a few hundred ms and Alt+Tab's messages queued behind)
+                        readonly property bool kdeWant: root.onKde && (ui.anyVisible || spotWin.openish || wpWin.visible || levelOsd.visible)
                         function kdeGlassAsk() {
                             if (!root.onKde || !bd.kdeWant || kdeShotProc.running) return;
                             if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();     // windows + geometry, now

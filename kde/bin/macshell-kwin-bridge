@@ -343,11 +343,9 @@ class Bridge(dbus.service.Object):
             v = json.loads(state)
         except ValueError:
             return
-        log("tabbox", "loaded" if v.get("loaded") else "open=%s index=%s items=%d dbg=%s" % (v.get("open"), v.get("index"), len(v.get("items") or []), v.get("dbg")))
         if v.get("loaded"):
+            log("tabbox layout loaded")
             return
-        if v.get("open"):
-            log("tabbox items", json.dumps(v.get("items"))[:400])
         emit("switcher", v)
 
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
