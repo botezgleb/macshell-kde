@@ -438,6 +438,7 @@ Item {
         opacity: 0.96
 
         font.family: w.boldFam
+        font.weight: Font.DemiBold            // KDE port: the bundled Semibold face registers as "Open Runde" 600; without a weight the Regular one won
         font.pixelSize: 64 * w.u
         font.letterSpacing: -2.2 * w.u
         font.features: { "tnum": 1, "ss01": 0 }   // tabular figures: the digits don't jitter as the minutes change

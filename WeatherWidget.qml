@@ -70,7 +70,7 @@ Item {
     height: (isLarge ? 354 : 168) * scaleF
 
     // The cloud glyphs are not shown: only the sun / moon get an icon.
-    function showIcon(k) { return k === "sun" || k === "moon"; }
+    function showIcon(k) { return k !== ""; }   // KDE port: every kind, as macOS does (upstream showed only sun / moon)
 
     // ── light / dark (same rules as the Clock and Calendar widgets) ──
     readonly property bool dark: darkGlass
