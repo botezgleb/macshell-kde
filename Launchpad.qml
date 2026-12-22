@@ -106,19 +106,6 @@ Scope {
                 onClicked: lp.hide()
             }
 
-            // pages turn with the wheel / a two-finger swipe (either direction), one page per gesture
-            WheelHandler {
-                property real acc: 0
-                property double last: 0
-                onWheel: (ev) => {
-                    var d = Math.abs(ev.angleDelta.x) > Math.abs(ev.angleDelta.y) ? -ev.angleDelta.x : -ev.angleDelta.y;
-                    var now = Date.now();
-                    if (now - last < 380) return;
-                    acc += d;
-                    if (Math.abs(acc) >= 120) { root.turn(acc > 0 ? 1 : -1); acc = 0; last = now; }
-                }
-            }
-
             // ── search field ──
             Rectangle {
                 id: searchBox
@@ -263,6 +250,47 @@ Scope {
                 color: Qt.rgba(1, 1, 1, 0.6)
                 font.family: lp.bar ? lp.bar.fontFamily : "Inter"
                 font.pixelSize: 22
+            }
+
+            // the wheel / a two-finger swipe turns one page per gesture, anywhere on the screen. A full-screen item on
+            // top of everything that holds only this handler: clicks go through, wheel events never reach the ListView.
+            Item {
+                anchors.fill: parent
+                // a MouseArea that takes no buttons: it gets the wheel in both directions (a WheelHandler only reacts to one
+                // orientation, vertical by default, so sideways swipes never arrived) and lets every click through
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.NoButton
+                    property real acc: 0
+                    property double lastTurn: 0
+                    property double lastEvt: 0
+                    property bool spent: false        // this gesture already turned a page (its inertia is ignored)
+                    onWheel: (ev) => {
+                        var now = Date.now();
+                        ev.accepted = true;
+                        var ax = ev.angleDelta.x, ay = ev.angleDelta.y;
+                        // a mouse wheel notch: whole steps of 120 (KWin sends a pixel delta with it too, so that can't tell)
+                        var notch = (ax === 0 && ay !== 0 && ay % 120 === 0) || (ay === 0 && ax !== 0 && ax % 120 === 0);
+                        if (notch) {
+                            if (now - lastTurn < 250) return;
+                            root.turn((ay !== 0 ? -ay : -ax) > 0 ? 1 : -1);
+                            lastTurn = now; acc = 0;
+                            return;
+                        }
+                        // a touchpad: one page per swipe; a pause ends the swipe (its inertia is ignored until then)
+                        if (now - lastEvt > 220) { spent = false; acc = 0; }
+                        lastEvt = now;
+                        var dx = ev.pixelDelta.x !== 0 || ev.pixelDelta.y !== 0 ? ev.pixelDelta.x : ax / 8;
+                        var dy = ev.pixelDelta.x !== 0 || ev.pixelDelta.y !== 0 ? ev.pixelDelta.y : ay / 8;
+                        // fingers to the left = next page, as on a Mac, with or without natural scrolling (ev.inverted:
+                        // the deltas follow the fingers); vertically it goes like the wheel (scrolling down = next page)
+                        var d = Math.abs(dx) > Math.abs(dy) ? (ev.inverted ? -dx : dx) : (ev.inverted ? dy : -dy);
+                        if (spent) return;
+                        if (acc !== 0 && (acc > 0) !== (d > 0)) acc = 0;
+                        acc += d;
+                        if (Math.abs(acc) >= 40) { root.turn(acc > 0 ? 1 : -1); acc = 0; lastTurn = now; spent = true; }
+                    }
+                }
             }
 
             // ── page dots ──
