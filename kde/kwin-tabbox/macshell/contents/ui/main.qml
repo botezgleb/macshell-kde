@@ -8,24 +8,24 @@ import org.kde.kwin as KWin
 KWin.TabBoxSwitcher {
     id: tabBox
 
-    // the list as roles (the model has no JS-side access by row, so a Repeater reads it)
-    Repeater {
+    // the list as roles. An Instantiator, not a Repeater: TabBoxSwitcher is no Item, and a Repeater without a parent
+    // Item never creates its delegates (the list then came through empty and MacShell showed nothing)
+    Instantiator {
         id: rows
         model: tabBox.model
-        delegate: Item {
-            required property int index
-            required property var model
+        delegate: QtObject {
             readonly property string wid: String(model.windowId)
             readonly property string app: model.desktopName ? String(model.desktopName) : ""
             readonly property string caption: model.caption ? String(model.caption) : ""
         }
-        onCountChanged: send.restart()
+        onObjectAdded: send.restart()
+        onObjectRemoved: send.restart()
     }
 
     function items() {
         var out = [];
         for (var i = 0; i < rows.count; i++) {
-            var it = rows.itemAt(i);
+            var it = rows.objectAt(i);
             if (it) out.push({ id: it.wid.replace(/[{}-]/g, "").toLowerCase(), app: it.app, caption: it.caption });
         }
         return out;
@@ -39,6 +39,7 @@ KWin.TabBoxSwitcher {
         method: "Switcher"
     }
     function push() {
+        console.log("[macshell tabbox] visible", tabBox.visible, "index", tabBox.currentIndex, "rows", rows.count);
         call.arguments = [JSON.stringify({ open: tabBox.visible, index: tabBox.currentIndex, items: tabBox.visible ? items() : [] })];
         call.call();
     }
