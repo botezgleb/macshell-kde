@@ -1,0 +1,12 @@
+[Unit]
+Description=Put the normal KDE window look back after the MacShell session
+# every Plasma session EXCEPT MacShell's
+ConditionEnvironment=!DESKTOP_SESSION=macshell-kde
+After=plasma-kwin_wayland.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/macshell-kde/kde/bin/macshell-kde-look restore
+
+[Install]
+WantedBy=plasma-workspace.target

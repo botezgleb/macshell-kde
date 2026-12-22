@@ -1,0 +1,55 @@
+#!/bin/sh
+# MacShell KDE port: macOS look for KWin in the MacShell session only.
+#   apply    (MacShell session start): save the current decoration + Alt+Tab settings, then switch to
+#            Klassy's "Eaten Fruits" preset (traffic lights on the left, centred title) and a Cmd+Tab-like switcher.
+#   restore  (any other Plasma session): put the saved settings back.
+# kwinrc / klassyrc are shared by every session, hence the swap.
+set -u
+ST="${XDG_STATE_HOME:-$HOME/.local/state}/macshell-kde"
+MARK="$ST/look-applied"
+mkdir -p "$ST"
+
+kw() { kreadconfig6 --file kwinrc --group "$1" --key "$2"; }
+kwset() { if [ -n "$3" ]; then kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3"; else kwriteconfig6 --file kwinrc --group "$1" --key "$2" --delete; fi; }
+reconfigure() { qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
+
+case "${1:-}" in
+apply)
+    if [ ! -f "$MARK" ]; then
+        cp -f "$HOME/.config/klassy/klassyrc" "$ST/klassyrc.saved" 2>/dev/null || : > "$ST/klassyrc.saved"
+        {
+            echo "library=$(kw org.kde.kdecoration2 library)"
+            echo "theme=$(kw org.kde.kdecoration2 theme)"
+            echo "left=$(kw org.kde.kdecoration2 ButtonsOnLeft)"
+            echo "right=$(kw org.kde.kdecoration2 ButtonsOnRight)"
+            echo "tabbox=$(kw TabBox LayoutName)"
+            echo "appmode=$(kw TabBox ApplicationsMode)"
+        } > "$ST/kwin.saved"
+        touch "$MARK"
+    fi
+    klassy-settings -w "Eaten Fruits" >/dev/null 2>&1 || true
+    kwset org.kde.kdecoration2 library org.kde.klassy
+    kwset org.kde.kdecoration2 theme Klassy
+    kwset org.kde.kdecoration2 ButtonsOnLeft XIA
+    kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight ""   # empty, not missing (missing = KWin's default set)
+    # Alt+Tab: one big icon per application, like Cmd+Tab
+    kwset TabBox LayoutName big_icons
+    kwset TabBox ApplicationsMode 1
+    reconfigure
+    ;;
+restore)
+    [ -f "$MARK" ] || exit 0
+    if [ -s "$ST/klassyrc.saved" ]; then cp -f "$ST/klassyrc.saved" "$HOME/.config/klassy/klassyrc"; fi
+    get() { sed -n "s/^$1=//p" "$ST/kwin.saved"; }
+    kwset org.kde.kdecoration2 library "$(get library)"
+    kwset org.kde.kdecoration2 theme "$(get theme)"
+    kwset org.kde.kdecoration2 ButtonsOnLeft "$(get left)"
+    kwset org.kde.kdecoration2 ButtonsOnRight "$(get right)"
+    kwset TabBox LayoutName "$(get tabbox)"
+    kwset TabBox ApplicationsMode "$(get appmode)"
+    rm -f "$MARK"
+    reconfigure
+    ;;
+*)
+    echo "usage: $0 apply|restore" >&2; exit 2 ;;
+esac

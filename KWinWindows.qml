@@ -30,6 +30,8 @@ Scope {
     property string activeAddr: ""
     property int desktop: 1
     property int generation: 0          // bumps on every update: something to bind / connect to
+    // things KDE asked for (Meta key, Alt+Space, brightness OSD ...), see install_standins() in the bridge
+    signal kdeEvent(string name, var value)
 
     property var _objs: ({})            // address -> window object
     property var _order: []
@@ -55,6 +57,7 @@ Scope {
     function apply(line) {
         var st;
         try { st = JSON.parse(line); } catch (e) { return; }
+        if (st.event !== undefined) { kdeEvent(st.event, st.value); return; }
         var cl = st.clients || [], objs = _objs, seen = {}, i, c, o, active = null;
         for (i = 0; i < cl.length; i++) {
             c = cl[i];

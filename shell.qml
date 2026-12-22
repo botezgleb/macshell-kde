@@ -390,6 +390,15 @@ ShellRoot {
         }
     }
 
+    Connections {
+        target: kwinWindows
+        function onKdeEvent(name, value) {
+            if (name === "spotlight") macBar.search();
+            else if (name === "apps") macBar.spotOpen("apps");
+            else if (name === "brightness") macBar.showOsd("brightness", Number(value) / 100);
+        }
+    }
+
     MacBar { id: macBar; hub: sharedHub }
     MacDock { id: macDock; hub: sharedHub; bar: macBar }
     // Keep the desktop layer below widgets; desktop placement also reserves each widget's live footprint.
