@@ -3,6 +3,10 @@
 HERE=$(dirname "$(readlink -f "$0")")
 ROOT=$(dirname "$(dirname "$HERE")")
 
+# MacShell is the notification server here: a leftover daemon (swaync / dunst / mako, D-Bus activated while
+# MacShell was restarting) would keep the name and show its own popups instead
+for d in swaync dunst mako; do pkill -u "$(id -u)" -x "$d" 2>/dev/null; done
+
 # the hyprctl stand-in, for MacShell only
 export PATH="$HERE:$PATH"
 
