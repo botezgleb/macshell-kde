@@ -1,0 +1,19 @@
+#!/bin/sh
+# MacShell KDE port: starts MacShell in place of plasmashell (run by macshell-kde.service).
+HERE=$(dirname "$(readlink -f "$0")")
+ROOT=$(dirname "$(dirname "$HERE")")
+
+# the hyprctl stand-in, for MacShell only
+export PATH="$HERE:$PATH"
+
+# wallpaper: awww draws it (Plasma's desktop is not running here). First start: take Plasma's wallpaper.
+if command -v awww-daemon >/dev/null 2>&1; then
+    pgrep -u "$(id -u)" -x awww-daemon >/dev/null || { awww-daemon >/dev/null 2>&1 & sleep 0.5; }
+    if ! awww query 2>/dev/null | grep -q 'image:'; then
+        wp=$(sed -n 's/^Image=//p' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null | head -n1 | sed 's#^file://##')
+        [ -d "$wp" ] && wp=$(ls -d "$wp"/contents/images/* 2>/dev/null | sort -V | tail -n1)
+        [ -f "$wp" ] && awww img "$wp" --transition-type none >/dev/null 2>&1
+    fi
+fi
+
+exec qs -p "$ROOT"

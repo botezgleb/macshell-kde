@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MacShell (KDE)
+Comment=KDE Plasma with MacShell instead of the Plasma desktop
+Exec=/usr/lib/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland
+TryExec=/usr/bin/startplasma-wayland
+DesktopNames=KDE

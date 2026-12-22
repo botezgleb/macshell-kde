@@ -1,0 +1,17 @@
+[Unit]
+Description=MacShell (KDE port) in place of plasmashell
+# only in the "MacShell (KDE)" session picked at the login screen
+ConditionEnvironment=DESKTOP_SESSION=macshell-kde
+After=plasma-kwin_wayland.service plasma-ksmserver.service
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/macshell-kde/kde/bin/macshell-kde-start
+# plasmashell normally tells the splash screen the desktop is up; MacShell does it instead
+ExecStartPost=-/bin/sh -c 'sleep 2; qdbus6 org.kde.KSplash /KSplash org.kde.KSplash.setStage desktop'
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=plasma-workspace.target
