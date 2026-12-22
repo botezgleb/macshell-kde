@@ -27,7 +27,7 @@ trap stop INT TERM HUP
 
 run() {   # run <capture args...>: returns gsr's exit code; 99 = it gave up at once (capture not possible)
     t0=$(date +%s)
-    gpu-screen-recorder "$@" &
+    env --default-signal=INT gpu-screen-recorder "$@" &
     child=$!
     wait "$child"; rc=$?
     # wait returns early when a trapped signal arrives: wait again for the file to be finished

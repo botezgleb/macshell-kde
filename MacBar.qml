@@ -3887,6 +3887,8 @@ Scope {
         function region(): void { root.shotStart(); }
         function screen(): void { root.shotFinish("", ""); }
         function window(): void { root.shotWindow(root.activeWin); }
+        // KDE port: start / stop the screen recording (Meta+Shift+5)
+        function record(): void { root.toggleRecording(); }
     }
     Variants {
         model: root.shotOpen ? Quickshell.screens : []

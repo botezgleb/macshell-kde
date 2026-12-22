@@ -177,3 +177,6 @@ function macAlias(name, text, keys) {
 }
 macAlias("shot-screen", "Screenshot of the screen", "Meta+#");
 macAlias("shot-region", "Screenshot of a region", "Meta+$");
+// macOS Cmd+Shift+5: start / stop screen recording
+macShortcut("record", "Start / stop screen recording", "Meta+Shift+5");
+macAlias("record", "Start / stop screen recording", "Meta+%");

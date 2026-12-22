@@ -270,6 +270,7 @@ SHORTCUTS = {
     "wallpapers": ["wallpapers", "toggle"],
     "shot-screen": ["screenshot", "screen"],
     "shot-region": ["screenshot", "region"],
+    "record": ["screenshot", "record"],
 }
 
 
