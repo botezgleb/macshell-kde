@@ -7,6 +7,14 @@ ROOT=$(dirname "$(dirname "$HERE")")
 # MacShell was restarting) would keep the name and show its own popups instead
 for d in swaync dunst mako; do pkill -u "$(id -u)" -x "$d" 2>/dev/null; done
 
+# MacShell's helper scripts (wallpapers incl. video, dynamic wallpaper, Game Mode) live in ~/.config/hypr-macshell/scripts
+# on Hyprland: link them to the port's copy; and synthesize the UI sounds once
+H="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-macshell"
+mkdir -p "$H"
+[ -e "$H/scripts" ] || ln -s "$ROOT/hypr-macshell/scripts" "$H/scripts"
+SND="${XDG_DATA_HOME:-$HOME/.local/share}/sounds/macshell"
+[ -s "$SND/pop.wav" ] || python3 "$ROOT/hypr-macshell/scripts/macshell-make-sounds.py" "$SND" >/dev/null 2>&1
+
 # the hyprctl stand-in, for MacShell only
 export PATH="$HERE:$PATH"
 

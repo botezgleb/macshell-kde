@@ -4611,14 +4611,19 @@ Scope {
         root.wpFavOk = ok;
         root.wpRebuild();
 
-        // Return the file list immediately; build missing video thumbnails in a separate process.
+        // Return the file list immediately; build missing thumbnails in a separate process.
+        // KDE port: pictures get small cached thumbnails too (magick), so the picker does not decode every full-size
+        // wallpaper (7K PNGs: grey tiles for seconds and gigabytes of memory); videos as before.
         var videos = [];
-        for (var j = 0; j < dir.length; j++) if (root.wpIsVideo(dir[j])) videos.push(dir[j]);
+        for (var j = 0; j < dir.length; j++) if (root.wpIsVideo(dir[j]) || root.onKde) videos.push(dir[j]);
         if (videos.length && !wpThumbBuild.running) {
             var script = [
                 'tc="$HOME/.cache/macshell/thumbs"; mkdir -p "$tc"',
                 'for v do',
                 '  t="$tc/$(printf "%s:%s" "$v" "$(stat -c %Y "$v" 2>/dev/null)" | md5sum | cut -c1-16).jpg"',
+                '  case "$(printf %s "$v" | tr A-Z a-z)" in *.mp4|*.webm|*.mkv|*.mov|*.m4v) ;; *)',
+                '    if [ ! -s "$t" ]; then nice -n 10 magick "$v[0]" -auto-orient -thumbnail "420x420^" -quality 85 "$t" </dev/null >/dev/null 2>&1; fi',
+                '    [ -s "$t" ] && printf "T:%s\\t%s\\n" "$v" "$t"; continue ;; esac',
                 '  if [ ! -s "$t" ]; then ffmpeg -loglevel error -y -ss 1 -i "$v" -frames:v 1 -vf "scale=360:-2" "$t" </dev/null >/dev/null 2>&1; fi',
                 '  [ -s "$t" ] && printf "T:%s\\t%s\\n" "$v" "$t"',
                 '  w="${t%.jpg}.webp"; if [ ! -s "$w" ] && [ -x "$HOME/.config/hypr-macshell/scripts/macshell-setwall.sh" ]; then setsid nice -n 15 "$HOME/.config/hypr-macshell/scripts/macshell-setwall.sh" --prepare "$v" >/dev/null 2>&1 </dev/null & fi',
@@ -9336,7 +9341,7 @@ Scope {
                                     Rectangle { anchors.fill: parent; color: pal.btnOff }
                                     Image {
                                         anchors.fill: parent
-                                        source: root.fileUrl(wc.modelData.video ? wc.modelData.thumb : wc.modelData.path)
+                                        source: root.fileUrl((wc.modelData.video || wc.modelData.thumb !== "") ? wc.modelData.thumb : wc.modelData.path)
                                         sourceSize.width: 420
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true

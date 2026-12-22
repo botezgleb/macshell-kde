@@ -154,3 +154,15 @@ const all = workspace.windowList();
 for (let i = 0; i < all.length; i++) hook(all[i]);
 if (workspace.activeWindow) focusOrder.unshift(hex(workspace.activeWindow));
 send();
+
+// MacShell's own keybinds (Hyprland config upstream): only while this script is loaded, i.e. in the MacShell session.
+// Meta+Space stays the keyboard-layout switch, Alt+Tab KWin's switcher, Print Spectacle, Meta+L KDE's lock screen.
+function macShortcut(name, text, keys) {
+    registerShortcut("MacShell " + name, "MacShell: " + text, keys, function () {
+        callDBus("org.macshell.KWinBridge", "/", "org.macshell.KWinBridge", "Shortcut", name);
+    });
+}
+macShortcut("settings", "System Settings", "Meta+Z");
+macShortcut("clipboard", "Clipboard history", "Meta+V");
+macShortcut("emoji", "Emoji picker", "Meta+.");
+macShortcut("wallpapers", "Wallpaper picker", "Ctrl+Alt+W");

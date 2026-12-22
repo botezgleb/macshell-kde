@@ -3912,7 +3912,7 @@ Scope {
                                     Rectangle { anchors.fill: parent; color: pal.ctrl }
                                     Image {
                                         anchors.fill: parent
-                                        source: "file://" + (wt.modelData.video ? wt.modelData.thumb : wt.modelData.path)
+                                        source: "file://" + ((wt.modelData.video || (wt.modelData.thumb || "") !== "") ? wt.modelData.thumb : wt.modelData.path)
                                         sourceSize.width: 260
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true; smooth: true

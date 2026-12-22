@@ -20,6 +20,8 @@ Scope {
             id: dw
             required property var modelData
             screen: modelData
+            // an animated (video) wallpaper is drawn by mpvpaper on the same layer: step aside for it
+            visible: !(kw.bar && kw.bar.wallpaperVideo !== "")
             anchors { left: true; right: true; top: true; bottom: true }
             exclusionMode: ExclusionMode.Ignore
             color: "#000000"
