@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Id": "org.macshell.lockscreen",
+        "Name": "MacShell lock screen",
+        "Description": "KDE's lock screen with a macOS-style look (MacShell KDE port). Only the lock screen is used.",
+        "License": "GPL-2.0-or-later",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-APIVersion": "2"
+}
