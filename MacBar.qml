@@ -3242,6 +3242,13 @@ Scope {
     function spotOpen(mode) { if (!spotlightEnabled) return; spotWant = mode; spotRequest++; }
     // qs -c MacShell ipc call controlcenter toggle | open | close   (works with the menu bar switched off too)
     signal ccRequest(bool open)
+    // `qs ipc call bar pop <name> <x>`: open a menu-bar popover / menu (apple, app, file, edit, view, window, help, m<N>,
+    // wifi, bt, vol, kb, cal...) at x, or "" to close; for testing and hotkeys, no clicking needed
+    signal popRequest(string name, int x)
+    IpcHandler {
+        target: "bar"
+        function pop(name: string, x: int): void { root.popRequest(name, x); }
+    }
     IpcHandler {
         target: "controlcenter"
         function toggle(): void { root.ccRequest(true); }
@@ -5176,6 +5183,10 @@ Scope {
                     function onCcRequest(open) {
                         if (!ui.toastScreen || !root.ccEnabled) return;
                         ui.pop = (open && ui.pop !== "cc") ? "cc" : "";
+                    }
+                    function onPopRequest(name, x) {
+                        if (!ui.toastScreen) return;
+                        if (name === "") ui.pop = ""; else ui.openPop(name, x);
                     }
                 }
                 readonly property bool toastsShown: toastScreen && notifToasts.count > 0
