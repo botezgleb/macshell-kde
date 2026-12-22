@@ -392,7 +392,12 @@ def emit(event, value=None):
 class PlasmaShellStandIn(dbus.service.Object):
     @dbus.service.method("org.kde.PlasmaShell", in_signature="", out_signature="")
     def activateLauncherMenu(self):
-        emit("spotlight")
+        # the lone Meta key: Mission Control, as GNOME's Activities (Spotlight stays on Alt+Space)
+        try:
+            dbus.SessionBus().get_object("org.kde.kglobalaccel", "/component/kwin").invokeShortcut(
+                "MacShell Mission Control", dbus_interface="org.kde.kglobalaccel.Component", ignore_reply=True)
+        except dbus.DBusException:
+            emit("spotlight")
 
     @dbus.service.method("org.kde.PlasmaShell", in_signature="", out_signature="")
     def toggleDashboard(self):
