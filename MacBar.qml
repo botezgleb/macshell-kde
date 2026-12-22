@@ -642,6 +642,11 @@ Scope {
     // Lock Screen: starts MacLock via IPC helper; does nothing if already locked
     // KDE port: KDE's own screen locker (kscreenlocker) instead of MacLock
     readonly property bool onKde: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+    // KDE port: pictures of the windows behind open glass, taken by KWin (bridge GlassShots): address -> file path.
+    // While they are in, the backdrop is opaque again (wallpaper + widgets + icons + these windows), so the glass
+    // refracts the real screen as on Hyprland; until then (and with no popover open) KWin's blur is behind it.
+    property var kdeGlassShots: ({})
+    property bool kdeGlassReady: false
     function lockScreen() {
         if (onKde) sh('loginctl lock-session');
         else sh('sh ~/.config/quickshell/MacLock/lock-via-ipc.sh');
@@ -5497,10 +5502,10 @@ Scope {
                         // backdrop made of the wallpaper showed the wallpaper even where a window really sits (garish smears).
                         // Instead the glass stays see-through and KWin blurs what is REALLY behind it (BackgroundEffect.blurRegion
                         // on each glass window); the Liquid Glass shader still draws the tint, rim, highlights and edge.
-                        Rectangle { visible: !root.onKde; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
+                        Rectangle { visible: !root.onKde || root.kdeGlassReady; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
                         ShaderEffectSource {
                             id: flatSrc
-                            visible: !root.onKde
+                            visible: !root.onKde || root.kdeGlassReady
                             anchors.fill: parent
                             sourceItem: bd
                             live: bd.hostShown && flatRoot.needed
@@ -5508,10 +5513,10 @@ Scope {
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { visible: !root.onKde; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: bd.hostShown && flatRoot.needed; hideSource: false }
                     Item {
                         id: bd
                         // never drawn on screen: only captured by the glass (a ShaderEffectSource ignores its source's own
@@ -5609,6 +5614,45 @@ Scope {
                         }
 
                         ListModel { id: wm }
+                        // KDE port: ask KWin for pictures of the windows here while a popover / the Control Center is open
+                        function kdeGlassAsk() {
+                            if (!root.onKde || !ui.anyVisible || kdeShotProc.running) return;
+                            if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();     // windows + geometry, now
+                            var on = [], rest = [];
+                            for (var q = 0; q < wrep.count; q++) {
+                                var it = wrep.itemAt(q);
+                                if (!it || it.gone || !/^0x[0-9a-f]{32}$/.test(String(it.addr))) continue;
+                                (it.onGlass ? on : rest).push(String(it.addr));
+                            }
+                            var list = on.concat(rest).slice(0, 8);
+                            if (list.length === 0) { root.kdeGlassReady = true; return; }   // nothing but the desktop behind the glass
+                            kdeShotProc.command = ["busctl", "--user", "--json=short", "call", "org.macshell.KWinBridge", "/",
+                                                   "org.macshell.KWinBridge", "GlassShots", "s", JSON.stringify(list)];
+                            kdeShotProc.running = true;
+                        }
+                        Process {
+                            id: kdeShotProc
+                            stdout: StdioCollector {
+                                onStreamFinished: {
+                                    var m = null;
+                                    try { m = JSON.parse(JSON.parse(text).data[0]); } catch (e) { m = null; }
+                                    if (!m || !ui.anyVisible) return;
+                                    root.kdeGlassShots = m;
+                                    root.kdeGlassReady = true;
+                                }
+                            }
+                        }
+                        Connections {
+                            target: ui
+                            function onAnyVisibleChanged() {
+                                if (!root.onKde) return;
+                                if (ui.anyVisible) kdeGlassFirst.restart();
+                                else { root.kdeGlassReady = false; root.kdeGlassShots = ({}); }
+                            }
+                        }
+                        // first pictures right after opening (the glass region is known by then), then about once a second
+                        Timer { id: kdeGlassFirst; interval: 40; onTriggered: bd.kdeGlassAsk() }
+                        Timer { interval: 1000; repeat: true; running: root.onKde && ui.anyVisible; onTriggered: bd.kdeGlassAsk() }
                         Repeater {
                             id: wrep
                             model: wm
@@ -5639,12 +5683,26 @@ Scope {
                                                                 && y < bd.region.y + bd.region.height && y + height > bd.region.y
                                 // SafeCapture: the source outlives `want` by a moment, so a capture is never destroyed with a frame in flight
                                 // (that was the "closed a window right after opening it -> the shell dies" crash)
+                                // KDE port: the window's picture from KWin (see kdeGlassShots); Quickshell's captures don't work on KWin
+                                Image {
+                                    z: 1
+                                    anchors.fill: parent
+                                    visible: root.onKde && root.kdeGlassReady && source != ""
+                                    source: root.onKde && root.kdeGlassShots[gw.addr] ? "file://" + root.kdeGlassShots[gw.addr] : ""
+                                    cache: false
+                                    asynchronous: true
+                                    // the previous picture stays until the next one is decoded (it used to blank for a frame on
+                                    // every refresh, so the wallpaper flashed through the glass)
+                                    retainWhileLoading: true
+                                    smooth: true
+                                }
                                 GlassCapture {
                                     id: sv
+                                    visible: !root.onKde
                                     anchors.fill: parent
                                     placeholder: root.darkMode ? "#1e1e20" : "#f2f2f7"
                                     glassOn: ui.anyVisible || root.barGlass || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
-                                    want: gw.tl
+                                    want: root.onKde ? null : gw.tl
                                     // While a screen recording / screen share runs the window captures sit out (root.captureQuiet). `hush` follows it
                                     // with a random 0.6 s spread, so dozens of captures never start or stop in the same instant (that burst, with a
                                     // recorder pulling frames at the same time, is what the compositor choked on).
