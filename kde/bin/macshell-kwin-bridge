@@ -391,6 +391,7 @@ SHORTCUTS = {
     "shot-screen": ["screenshot", "screen"],
     "shot-region": ["screenshot", "region"],
     "record": ["screenshot", "record"],
+    "launchpad": ["launchpad", "toggle"],
 }
 
 

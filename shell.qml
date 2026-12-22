@@ -402,7 +402,9 @@ ShellRoot {
     MacBar { id: macBar; hub: sharedHub }
     // KDE port: the wallpaper as KWin's desktop window (Overview / Present Windows keep it as the background)
     KdeWallpaper { bar: macBar; enabled: !sharedHub.isHypr }
-    MacDock { id: macDock; hub: sharedHub; bar: macBar }
+    // classic Launchpad (the Dock's "Apps" icon)
+    Launchpad { id: launchpad; bar: macBar }
+    MacDock { id: macDock; hub: sharedHub; bar: macBar; launchpad: launchpad }
     // Keep the desktop layer below widgets; desktop placement also reserves each widget's live footprint.
     Desktop { id: desktopIcons; hub: sharedHub }
     MacWidgets { id: macWidgets; hub: sharedHub }

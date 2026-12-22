@@ -44,6 +44,7 @@ Scope {
     property bool desktopIcons: true     // show files, folders and .desktop shortcuts from the XDG Desktop directory
     property int desktopIconSize: 48     // Desktop icon size in logical pixels
     property var bar: hub ? hub.bar : null
+    property var launchpad: null          // Launchpad.qml (the "Apps" icon opens it)
     Connections {
         target: root.bar
         function onDarkModeChanged() {
@@ -4500,7 +4501,7 @@ Scope {
 
     function activate(item, forceNew) {
         if (item.kind === "win") { if (item.tl) item.tl.activate(); return; }
-        if (item.special === "apps") { if (bar) bar.spotOpen("apps"); return; }
+        if (item.special === "apps") { if (launchpad) launchpad.toggle(); else if (bar) bar.spotOpen("apps"); return; }
         if (item.special === "trash") {
             // the file manager first (Dolphin understands trash:/ natively); xdg-open only as the last resort
             Quickshell.execDetached(["sh", "-c",

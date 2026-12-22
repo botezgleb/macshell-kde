@@ -44,6 +44,21 @@ KWinComponents.SceneEffect {
         onActivated: effect.toggle()
     }
 
+    // Launchpad (MacShell, Launchpad.qml): pinch with four fingers, as on a Mac (through the bridge's Shortcut)
+    KWinComponents.PinchGestureHandler {
+        direction: KWinComponents.PinchGestureHandler.Contracting
+        fingerCount: 4
+        onActivated: launchpadCall.call()
+    }
+    KWinComponents.DBusCall {
+        id: launchpadCall
+        service: "org.macshell.KWinBridge"
+        path: "/"
+        dbusInterface: "org.macshell.KWinBridge"
+        method: "Shortcut"
+        arguments: ["launchpad"]
+    }
+
     // hot corner: top left, as with KDE's Overview
     KWinComponents.ScreenEdgeHandler {
         mode: KWinComponents.ScreenEdgeHandler.Pointer
