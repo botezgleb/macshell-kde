@@ -4791,6 +4791,9 @@ Scope {
     readonly property string awwwScript: [
         'p="$1"',
         root.stopVideoScript,
+        // KDE port: KdeWallpaper.qml draws the picture as KWin's desktop surface; an awww surface under it stood still
+        // while desktops slid (KWin does not move it) and showed through the gap between them
+        'if [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ] && [ -n "$KDE_FULL_SESSION" ]; then pkill -x awww-daemon >/dev/null 2>&1; echo "applied with: KdeWallpaper"; exit 0; fi',
         'if command -v awww >/dev/null 2>&1; then',
         '  if ! awww query >/dev/null 2>&1; then',
         '    if command -v awww-daemon >/dev/null 2>&1; then setsid awww-daemon >/dev/null 2>&1 & fi',

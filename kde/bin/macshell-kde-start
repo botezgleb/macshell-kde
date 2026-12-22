@@ -28,14 +28,8 @@ if [ -d "$P/wallpapers" ] && [ ! -L "$P/Wallpapers" ] && [ -d "$P/Wallpapers" ] 
     rmdir "$P/Wallpapers" && ln -s wallpapers "$P/Wallpapers"
 fi
 
-# wallpaper: awww draws it (Plasma's desktop is not running here). First start: take Plasma's wallpaper.
-if command -v awww-daemon >/dev/null 2>&1; then
-    pgrep -u "$(id -u)" -x awww-daemon >/dev/null || { awww-daemon >/dev/null 2>&1 & sleep 0.5; }
-    if ! awww query 2>/dev/null | grep -q 'image:'; then
-        wp=$(sed -n 's/^Image=//p' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null | head -n1 | sed 's#^file://##')
-        [ -d "$wp" ] && wp=$(ls -d "$wp"/contents/images/* 2>/dev/null | sort -V | tail -n1)
-        [ -f "$wp" ] && awww img "$wp" --transition-type none >/dev/null 2>&1
-    fi
-fi
+# wallpaper: KdeWallpaper.qml draws it as KWin's desktop surface (the picture in ~/.config/macbar/settings.json).
+# No awww here: KWin does not slide its surface with the desktops, so it stood still behind them while switching.
+pkill -u "$(id -u)" -x awww-daemon >/dev/null 2>&1
 
 exec qs -p "$ROOT"
