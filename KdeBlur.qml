@@ -28,7 +28,13 @@ Item {
     readonly property bool onKde: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
     readonly property var win: QsWindow.window
     // QQuickItem.visible is the EFFECTIVE visibility (all ancestors), so a closed popover drops out by itself
-    readonly property bool active: onKde && enabled && target !== null && target.visible && target.opacity > 0.01
+    // opacity of the slab and its nearest ancestors: KWin's blur has no fade, so while a panel fades in from 0 it stays
+    // off until the panel is mostly there (a full-strength grey blur under a still invisible panel was a flash on opening)
+    readonly property real effOpacity: target === null ? 0 : target.opacity
+        * (target.parent ? target.parent.opacity : 1)
+        * (target.parent && target.parent.parent ? target.parent.parent.opacity : 1)
+        * (target.parent && target.parent.parent && target.parent.parent.parent ? target.parent.parent.parent.opacity : 1)
+    readonly property bool active: onKde && enabled && target !== null && target.visible && effOpacity > 0.6
                                    && target.width > 1 && target.height > 1 && win !== null && win !== undefined
 
     // The Region is created per registration as a child of the WINDOW, not of this item: glass items come and go

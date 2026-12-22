@@ -1214,7 +1214,9 @@ Scope {
     // Liquid Glass slab (liquidglass.frag) or a flat translucent fallback
     component LGlass: Item {
         id: g
-        KdeBlur { radius: g.cornerR }       // KDE port: KWin blurs what is behind this slab
+        // KDE port: KWin blurs what is behind this slab, only until the glass has KWin's window pictures (then its backdrop
+        // is opaque and refracts them; the extra KWin blur under it only flashed while the slab faded in)
+        KdeBlur { radius: g.cornerR; enabled: !root.kdeGlassReady }
         property Item backdrop: null
         property url shaderUrl: ""
         property bool liquid: false
@@ -5695,8 +5697,9 @@ Scope {
                             target: bd
                             function onKdeWantChanged() {
                                 if (!root.onKde) return;
+                                // the last pictures stay between openings: a glass that opened on nothing showed the plain
+                                // blur for the ~0.1 s the first pictures take, then snapped to them (a flash)
                                 if (bd.kdeWant) kdeGlassFirst.restart();
-                                else { root.kdeGlassReady = false; root.kdeGlassShots = ({}); }
                             }
                         }
                         // first pictures right after opening (the glass region is known by then), then about once a second
