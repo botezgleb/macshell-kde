@@ -5662,8 +5662,8 @@ Scope {
                         ListModel { id: wm }
                         // KDE port: ask KWin for pictures of the windows here while a popover / the Control Center / the app
                         // switcher / Spotlight / the wallpaper picker is open
-                        // (not for the app switcher: the bridge is busy capturing for a few hundred ms and Alt+Tab's messages queued behind)
-                        readonly property bool kdeWant: root.onKde && (ui.anyVisible || spotWin.openish || wpWin.visible || levelOsd.visible)
+                        // (the bridge captures in a worker thread, so Alt+Tab's messages no longer wait behind a round of pictures)
+                        readonly property bool kdeWant: root.onKde && (ui.anyVisible || swWin.visible || spotWin.openish || wpWin.visible || levelOsd.visible)
                         function kdeGlassAsk() {
                             if (!root.onKde || !bd.kdeWant || kdeShotProc.running) return;
                             if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();     // windows + geometry, now
@@ -9317,15 +9317,16 @@ Scope {
                         liquid: root.liquidActive
                         dark: root.effDark
                         bx: swPanel.x; by: swPanel.y
-                        cornerR: 32
+                        cornerR: 40
                         shadowAmt: 0
                         // frosted: the same glass with no refraction, a heavier blur and more tint
-                        tint: swPanel.style === "frosted" ? Math.max(0.5, root.glassOpacity) : root.glassOpacity
-                        thickness: swPanel.style === "frosted" ? 6 : 20
-                        strength: swPanel.style === "frosted" ? 0.0 : 0.75 * root.glassLiquid
-                        rim: swPanel.style === "frosted" ? 0.15 : root.glassRim
+                        // KDE port, glass: as macOS Tahoe's Cmd+Tab: nearly clear (little tint, little blur), bright rim, strong edge bend
+                        tint: swPanel.style === "frosted" ? Math.max(0.5, root.glassOpacity) : 0.10
+                        thickness: swPanel.style === "frosted" ? 6 : 28
+                        strength: swPanel.style === "frosted" ? 0.0 : 0.9 * root.glassLiquid
+                        rim: swPanel.style === "frosted" ? 0.15 : Math.max(0.7, root.glassRim)
                         grain: root.glassGrain
-                        blur: swPanel.style === "frosted" ? 30 : root.switcherBlur
+                        blur: swPanel.style === "frosted" ? 30 : 4
                         debug: root.glassDebug
                         onShaderError: root.glassState = "failed"
                         rimTint: 1
@@ -9335,14 +9336,14 @@ Scope {
                         z: 2
                         anchors.fill: parent
                         visible: swPanel.style !== "opaque"
-                        cornerR: 32
+                        cornerR: 40
                         dark: root.effDark
                         tint: root.menuBorderColor
                     }
                     Rectangle {
                         anchors.fill: parent
                         visible: swPanel.style === "opaque"
-                        radius: 32
+                        radius: 40
                         color: root.effDark ? "#232325" : "#F2F2F5"
                         border.width: 1; border.color: root.effDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
                     }
@@ -9353,10 +9354,11 @@ Scope {
                         x: swPanel.pad + root.swIndex * swPanel.cw
                         y: swPanel.padY
                         width: swPanel.cw; height: swPanel.cellH
-                        radius: 22
-                        color: root.darkMode ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.11)
-                        border.width: 1
-                        border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
+                        radius: 28
+                        // a pane of lighter glass behind the selected icon (macOS: whitish, soft bright edge)
+                        color: Qt.rgba(1, 1, 1, root.darkMode ? 0.16 : 0.30)
+                        border.width: 1.5
+                        border.color: Qt.rgba(1, 1, 1, root.darkMode ? 0.30 : 0.55)
                         Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
                     }
                     Repeater {

@@ -364,8 +364,28 @@ class Bridge(dbus.service.Object):
     # On Hyprland MacShell's glass refracts live captures of the windows behind it. KWin has no capture protocol for
     # Quickshell, but its ScreenShot2 D-Bus service hands out a single window's picture (~40 ms). MacBar asks for the
     # windows under an open popover / the Control Center and draws these files where the windows sit, under the glass.
-    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="s")
-    def GlassShots(self, addrs):
+    # Answered from a worker thread (own blocking bus connection): a round of captures takes ~40 ms a window, and
+    # while it ran on the main loop every other call (Alt+Tab's switcher updates...) waited behind it.
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="s", async_callbacks=("ok", "err"))
+    def GlassShots(self, addrs, ok, err):
+        import threading
+        if not hasattr(self, "glass_lock"):
+            self.glass_lock = threading.Lock()
+
+        def work():
+            res = "{}"
+            try:
+                with self.glass_lock:
+                    if getattr(self, "glass_bus", None) is None:
+                        self.glass_bus = dbus.bus.BusConnection(dbus.bus.BUS_SESSION)
+                    res = self.glass_shots(addrs, self.glass_bus)
+            except Exception as e:
+                log("glass worker:", e)
+                self.glass_bus = None
+            GLib.idle_add(lambda: (ok(res), False)[1])
+        threading.Thread(target=work, daemon=True).start()
+
+    def glass_shots(self, addrs, bus):
         # items: "0x<uuid>" (whole window, answered with a path) or {"a": "0x<uuid>", "r": [x, y, w, h]} (only that part of
         # the window, in its own logical px; answered with {"p": path, "x", "y", "w", "h"}): the Dock asks for the strip near it
         # several times a second, and a 1920x200 crop loads into the glass much faster than the whole window
@@ -395,7 +415,7 @@ class Bridge(dbus.service.Object):
         if not hasattr(self, "glass_last"):
             self.glass_last = {}
         try:
-            ss = dbus.Interface(self.bus.get_object("org.kde.KWin", "/org/kde/KWin/ScreenShot2"), "org.kde.KWin.ScreenShot2")
+            ss = dbus.Interface(bus.get_object("org.kde.KWin", "/org/kde/KWin/ScreenShot2"), "org.kde.KWin.ScreenShot2")
         except dbus.DBusException as err:
             log("glass: no ScreenShot2:", err)
             return "{}"
@@ -825,6 +845,7 @@ def install_standins(bus):
 
 
 def main():
+    dbus.mainloop.glib.threads_init()    # GlassShots answers from a worker thread
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     br = Bridge(bus)
