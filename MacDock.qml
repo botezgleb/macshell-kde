@@ -37,6 +37,10 @@ Scope {
     // shared helpers from shell.qml (window geometry poller, wallpaper lookup)
     property var hub: null
     readonly property bool onKde: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+    // KDE port: pictures of the windows behind the Dock from KWin (bridge GlassShots), as for the menu bar's popovers
+    // (MacBar.kdeGlassShots); while they are in, the Liquid Glass backdrop is opaque and refracts the real screen
+    property var kdeGlassShots: ({})
+    property bool kdeGlassReady: false
     // KDE port: KWin window list stand-in when not on Hyprland (see KWinWindows.qml)
     readonly property var tlm: (hub && hub.kwin && !hub.isHypr) ? hub.kwin : ToplevelManager
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
@@ -45,6 +49,13 @@ Scope {
     property int desktopIconSize: 48     // Desktop icon size in logical pixels
     property var bar: hub ? hub.bar : null
     property var launchpad: null          // Launchpad.qml (the "Apps" icon opens it)
+    // `qs ipc call dock reveal`: show an auto-hidden Dock for a few seconds (e.g. from a hotkey)
+    property bool forceReveal: false
+    Timer { id: forceRevealT; interval: 4000; onTriggered: root.forceReveal = false }
+    IpcHandler {
+        target: "dock"
+        function reveal(): void { root.forceReveal = true; forceRevealT.restart(); }
+    }
     Connections {
         target: root.bar
         function onDarkModeChanged() {
@@ -5443,7 +5454,7 @@ Scope {
                     onFinished: { ui.tearItem = null; ui.tearAddr = ""; }
                 }
 
-                readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing
+                readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing && !root.forceReveal
                 readonly property real refLeft: (width - root.totalW0) / 2
                 readonly property real activeTop: height - root.margin - root.bgHeight
                                                   - root.iconSize * (root.effMag - 1) - 12
@@ -5480,10 +5491,10 @@ Scope {
                         width: win.modelData.width
                         height: win.modelData.height
                         // KDE port: see-through backdrop, KWin blurs what is really behind the Dock (KdeBlur below)
-                        Rectangle { visible: !root.onKde; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
+                        Rectangle { visible: !root.onKde || root.kdeGlassReady; x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
                         ShaderEffectSource {
                             id: flatSrc
-                            visible: !root.onKde
+                            visible: !root.onKde || root.kdeGlassReady
                             anchors.fill: parent
                             sourceItem: bd
                             live: true
@@ -5491,10 +5502,10 @@ Scope {
                         }
                         // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
                         // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { visible: !root.onKde; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
-                        ShaderEffectSource { visible: !root.onKde; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                        ShaderEffectSource { visible: !root.onKde || root.kdeGlassReady; x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
                     Item {
                         id: bd
                         x: 0; y: 0
@@ -5544,6 +5555,42 @@ Scope {
                         }
 
                         ListModel { id: wm }
+                        // KDE port: while the Dock is out, ask KWin for pictures of the windows that reach it (about once a second)
+                        function kdeGlassAsk() {
+                            if (!root.onKde || ui.tucked || kdeShotProc.running) return;
+                            if (root.hub && root.hub.kdeGlassSync) root.hub.kdeGlassSync();
+                            var list = [];
+                            for (var q = 0; q < wrep.count; q++) {
+                                var it = wrep.itemAt(q);
+                                if (it && !it.gone && it.overlap && /^0x[0-9a-f]{32}$/.test(String(it.addr))) list.push(String(it.addr));
+                            }
+                            if (list.length === 0) { root.kdeGlassShots = ({}); root.kdeGlassReady = true; return; }   // only the desktop behind it
+                            kdeShotProc.command = ["busctl", "--user", "--json=short", "call", "org.macshell.KWinBridge", "/",
+                                                   "org.macshell.KWinBridge", "GlassShots", "s", JSON.stringify(list.slice(0, 6))];
+                            kdeShotProc.running = true;
+                        }
+                        Process {
+                            id: kdeShotProc
+                            stdout: StdioCollector {
+                                onStreamFinished: {
+                                    var m = null;
+                                    try { m = JSON.parse(JSON.parse(text).data[0]); } catch (e) { m = null; }
+                                    if (!m || ui.tucked) return;
+                                    root.kdeGlassShots = m;
+                                    root.kdeGlassReady = true;
+                                }
+                            }
+                        }
+                        Connections {
+                            target: ui
+                            function onTuckedChanged() {
+                                if (!root.onKde) return;
+                                if (!ui.tucked) kdeDockFirst.restart();
+                                else { root.kdeGlassReady = false; root.kdeGlassShots = ({}); }
+                            }
+                        }
+                        Timer { id: kdeDockFirst; interval: 30; onTriggered: bd.kdeGlassAsk() }
+                        Timer { interval: 1000; repeat: true; running: root.onKde && !ui.tucked; triggeredOnStart: true; onTriggered: bd.kdeGlassAsk() }
                         Repeater {
                             id: wrep
                             model: wm
@@ -5587,12 +5634,24 @@ Scope {
                                 // SafeCapture (not a Loader + bare ScreencopyView): a capture is never destroyed while a frame is in flight.
                                 // `want` going null stops the stream at once but keeps the source for a moment (see SafeCapture.qml); that is
                                 // what used to crash the shell when a window was closed soon after it opened.
+                                // KDE port: the window's picture from KWin (see kdeGlassShots)
+                                Image {
+                                    z: 1
+                                    anchors.fill: parent
+                                    visible: root.onKde && root.kdeGlassReady && source != ""
+                                    source: root.onKde && root.kdeGlassShots[gw.addr] ? "file://" + root.kdeGlassShots[gw.addr] : ""
+                                    cache: false
+                                    asynchronous: true
+                                    retainWhileLoading: true
+                                    smooth: true
+                                }
                                 GlassCapture {
                                     id: sc
+                                    visible: !root.onKde
                                     anchors.fill: parent
                                     placeholder: (root.bar ? root.bar.darkMode : true) ? "#1e1e20" : "#f2f2f7"
                                     glassOn: !ui.tucked
-                                    want: (gw.near && !gw.released) ? gw.tl : null
+                                    want: (!root.onKde && gw.near && !gw.released) ? gw.tl : null
                                     // Real-time glass ON: a window that reaches the Dock STREAMS (live: every frame the compositor renders), windows
                                     // elsewhere refresh at 30 Hz-ish single shots (5 Hz when far away) so they are fresh the moment they slide under the Dock.
                                     // Real-time glass OFF: the old behaviour (15 fps polling, paused while windows open / close).
@@ -5638,8 +5697,10 @@ Scope {
                         }
                         function sync() {
                             var mon = null;
-                            for (var i = 0; i < root.monData.length; i++)
-                                if (root.monData[i].name === win.modelData.name) mon = root.monData[i];
+                            // KDE port: no hyprctl, the monitors come from the KWin bridge (hub.monData)
+                            var md = (root.onKde && root.hub) ? (root.hub.monData || []) : root.monData;
+                            for (var i = 0; i < md.length; i++)
+                                if (md[i].name === win.modelData.name) mon = md[i];
                             if (!mon) return;
                             var ws = [mon.activeWorkspace ? mon.activeWorkspace.id : -999];
                             if (mon.specialWorkspace && mon.specialWorkspace.id !== 0) ws.push(mon.specialWorkspace.id);

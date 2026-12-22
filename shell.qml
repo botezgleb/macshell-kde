@@ -35,7 +35,7 @@ ShellRoot {
         property var glassClients: []
         // KDE port: the glass's window list is filled only when open glass asks for it (MacBar, before it asks KWin for
         // the windows' pictures): kept up to date all the time it re-synced every backdrop 60x a second during a drag
-        function kdeGlassSync() { if (!isHypr) glassClients = kwinWindows.clients; }
+        function kdeGlassSync() { if (!isHypr) glassClients = kwinWindows.clients.slice(); }   // a new array: re-assigning the same one notifies nobody
 
         // ── KDE port: no Hyprland here, windows come from KWin (KWinWindows.qml + kde/bin/macshell-kwin-bridge) ──
         readonly property bool isHypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
