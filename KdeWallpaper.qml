@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 // KDE port: the desktop wallpaper as KWin's DESKTOP window.
@@ -13,6 +14,30 @@ Scope {
     id: kw
     property var bar: null          // MacBar: wallpaperFor(screenName) is the picture on that screen
     property bool enabled: true
+
+    // KDE's lock screen (also what shows after sleep) gets the same picture: kscreenlockerrc's image wallpaper
+    readonly property string lockPath: {
+        if (!bar || !enabled) return "";
+        var sc = Quickshell.screens;
+        return sc && sc.length ? bar.wallpaperFor(sc[0].name) : "";
+    }
+    onLockPathChanged: lockT.restart()
+    Timer {
+        id: lockT
+        interval: 1500
+        onTriggered: {
+            var p = kw.lockPath;
+            if (p === "" || p.indexOf("/") < 0) return;
+            var u = p.indexOf("file://") === 0 ? p : "file://" + p;
+            var g = "--group Greeter --group Wallpaper --group org.kde.image --group General";
+            lockProc.command = ["sh", "-c",
+                'f=kscreenlockerrc; w="kwriteconfig6 --file $f"; ' +
+                '$w --group Greeter --key WallpaperPlugin org.kde.image && ' +
+                '$w ' + g + ' --key Image "$1" && $w ' + g + ' --key PreviewImage "$1"', "sh", u];
+            lockProc.running = true;
+        }
+    }
+    Process { id: lockProc }
 
     Variants {
         model: kw.enabled ? Quickshell.screens : []
