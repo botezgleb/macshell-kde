@@ -6319,11 +6319,17 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: (ui.pop === "kb" || kbMouse.containsMouse) ? bpal.hover : "transparent"
                             }
-                            Text {
+                            // KDE port: the macOS input-source badge, dark letters on a light plate
+                            Rectangle {
                                 anchors.centerIn: parent
-                                text: root.keyboardLayout
+                                width: 22; height: 16; radius: 5
                                 color: bpal.fg
-                                font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 13; font.weight: Font.Medium
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.keyboardLayout === "RU" ? "РУ" : root.keyboardLayout     // in Cyrillic, as macOS writes it
+                                    color: bpal.dark ? "#1D1D1F" : "#FFFFFF"
+                                    font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+                                }
                             }
                             MouseArea {
                                 id: kbMouse
@@ -6341,43 +6347,54 @@ Scope {
                         Item {
                             visible: root.hasBattery
                             width: root.hasBattery ? batRow.width + 14 : 0; height: 28
-                            Row {
+                            // KDE port: as on macOS the percentage is written inside the battery (a filled pill, the used-up part
+                            // dimmed); without the percentage it is the plain outlined battery
+                            Item {
                                 id: batRow
                                 anchors.centerIn: parent
-                                spacing: 5
-                                Text {
-                                    visible: root.showBatteryPercent
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: root.batPct + "%"
-                                    color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 13; font.weight: Font.Medium
-                                }
-                                Item {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 25; height: 12
+                                readonly property bool pct: root.showBatteryPercent
+                                readonly property color level: root.charging ? "#30D158" : (root.batPct <= 15 ? "#FF453A" : bpal.fg)
+                                readonly property color ink: bpal.dark ? "#1D1D1F" : "#FFFFFF"
+                                width: bbody.width + 3; height: 12
+                                Rectangle {
+                                    id: bbody
+                                    width: batRow.pct ? (root.charging ? 31 : 23) : 22; height: 12; radius: batRow.pct ? 4 : 3.5
+                                    color: batRow.pct ? Qt.alpha(bpal.fg, 0.5) : "transparent"
+                                    border.width: batRow.pct ? 0 : 1
+                                    border.color: bpal.fg2
+                                    Item {      // the charge: a full pill cut off at the level, so its left end keeps the pill's corners
+                                        visible: batRow.pct
+                                        clip: true
+                                        width: Math.round(parent.width * Math.min(1, root.batPct / 100)); height: parent.height
+                                        Rectangle { width: bbody.width; height: bbody.height; radius: bbody.radius; color: batRow.level }
+                                    }
                                     Rectangle {
-                                        id: bbody
-                                        width: 22; height: 12; radius: 3.5
-                                        color: "transparent"
-                                        border.width: 1
-                                        border.color: bpal.fg2
-                                        Rectangle {
-                                            x: 1.5; y: 1.5
-                                            width: Math.max(2, (parent.width - 3) * Math.min(1, root.batPct / 100))
-                                            height: parent.height - 3
-                                            radius: 2
-                                            color: root.charging ? "#30D158" : (root.batPct <= 15 ? "#FF453A" : bpal.fg)
+                                        visible: !batRow.pct
+                                        x: 1.5; y: 1.5
+                                        width: Math.max(2, (parent.width - 3) * Math.min(1, root.batPct / 100))
+                                        height: parent.height - 3
+                                        radius: 2
+                                        color: batRow.level
+                                    }
+                                    Row {
+                                        anchors.centerIn: parent
+                                        Text {
+                                            visible: batRow.pct
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: root.batPct
+                                            color: batRow.ink
+                                            font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+                                        }
+                                        Glyph {
+                                            visible: root.charging
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 9; height: 9
+                                            kind: "bolt"
+                                            color: batRow.ink
                                         }
                                     }
-                                    Rectangle { x: 23; y: 4; width: 2; height: 4; radius: 1; color: bpal.fg2 }
-                                    Glyph {
-                                        visible: root.charging
-                                        anchors.centerIn: bbody
-                                        width: 9; height: 9
-                                        kind: "bolt"
-                                        color: bpal.dark ? "#111" : "#fff"
-                                    }
                                 }
+                                Rectangle { x: bbody.width + 1; y: 4; width: 2; height: 4; radius: 1; color: bpal.fg2 }
                             }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("cc", 0) }
                         }
@@ -6459,7 +6476,7 @@ Scope {
                         Item {
                             id: clockBtn
                             visible: root.barWidgetEnabled("clock")
-                            width: root.barWidgetEnabled("clock") ? clockText.implicitWidth + 16 : 0
+                            width: root.barWidgetEnabled("clock") ? 2 * Math.ceil(clockText.implicitWidth / 2) + 16 : 0      // whole: the icons left of it stay on whole pixels
                             height: 28
                             Rectangle {
                                 anchors.centerIn: parent
