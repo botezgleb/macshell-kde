@@ -6282,7 +6282,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "bt" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; weight: root.barIconWeight; kind: "bluetooth"; color: root.btOn && root.btConnected > 0 ? bpal.fg : bpal.fg2 }
+                            BarGlyph { anchors.centerIn: parent; kind: "bluetooth"; color: root.btOn && root.btConnected > 0 ? bpal.fg : bpal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("bt", btBtn.mapToItem(ui, 0, 0).x) }
                         }
                         // volume (opens a popover with just the volume slider)
@@ -6295,7 +6295,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "vol" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 18; height: 18; zoom: 1.1; weight: root.barIconWeight; kind: "speaker"; level: root.volLevel; color: bpal.fg }
+                            BarGlyph { anchors.centerIn: parent; kind: "speaker"; level: root.volLevel; color: bpal.fg }
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: ui.openPop("vol", volBtn.mapToItem(ui, 0, 0).x + volBtn.width / 2)
@@ -6312,23 +6312,11 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: (ui.pop === "kb" || kbMouse.containsMouse) ? bpal.hover : "transparent"
                             }
-                            // bold label: Open Runde only ships Regular + Semibold, so a second copy 0.4 px to the side thickens the stems
-                            Item {
+                            Text {
                                 anchors.centerIn: parent
-                                width: kbTxt.implicitWidth + 1; height: kbTxt.implicitHeight
-                                Text {
-                                    x: 0.4; anchors.verticalCenter: parent.verticalCenter
-                                    text: root.keyboardLayout
-                                    color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 12; font.weight: Font.Medium
-                                }
-                                Text {
-                                    id: kbTxt
-                                    x: 0; anchors.verticalCenter: parent.verticalCenter
-                                    text: root.keyboardLayout
-                                    color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 12; font.weight: Font.Medium
-                                }
+                                text: root.keyboardLayout
+                                color: bpal.fg
+                                font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 13; font.weight: Font.Medium
                             }
                             MouseArea {
                                 id: kbMouse
@@ -6355,7 +6343,7 @@ Scope {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: root.batPct + "%"
                                     color: bpal.fg
-                                    font.family: root.fontForWeight(Font.Normal, bpal.fam); font.pixelSize: 12
+                                    font.family: root.fontForWeight(Font.Medium, bpal.fam); font.pixelSize: 13; font.weight: Font.Medium
                                 }
                                 Item {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -6396,7 +6384,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "notif" ? bpal.hover : "transparent"
                             }
-                            Glyph { anchors.centerIn: parent; width: 16; height: 16; weight: root.barIconWeight; kind: "bell"; color: root.notifDnd ? bpal.fg2 : bpal.fg }
+                            BarGlyph { anchors.centerIn: parent; kind: "bell"; color: root.notifDnd ? bpal.fg2 : bpal.fg }
                             Rectangle {
                                 visible: root.notifUnread > 0 && !root.notifDnd
                                 x: parent.width / 2 + 2; y: parent.height / 2 - 8
@@ -6415,14 +6403,15 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "wifi" ? bpal.hover : "transparent"
                             }
-                            Glyph { weight: root.barIconWeight; anchors.centerIn: parent; width: 18; height: 18; kind: root.showEthernet ? "ethernet" : "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn && !root.showEthernet; color: (root.wifiOn || root.showEthernet) ? bpal.fg : bpal.fg2 }
+                            Glyph { visible: root.showEthernet; weight: root.barIconWeight; anchors.centerIn: parent; width: 18; height: 18; kind: "ethernet"; color: bpal.fg }
+                            BarGlyph { visible: !root.showEthernet; anchors.centerIn: parent; kind: "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn; color: root.wifiOn ? bpal.fg : bpal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("wifi", wifiBtn.mapToItem(ui, 0, 0).x) }
                         }
                         // search
                         Item {
                             visible: root.showSearch
                             width: root.showSearch ? 28 : 0; height: 28
-                            Glyph { anchors.centerIn: parent; width: 15; height: 15; weight: root.barIconWeight; kind: "search"; color: bpal.fg }
+                            BarGlyph { anchors.centerIn: parent; kind: "search"; color: bpal.fg }
                             MouseArea { anchors.fill: parent; onClicked: { if (root.launcher !== "") { ui.pop = ""; root.search(); } else ui.openPop("spot", 0); } }
                         }
                         // control center
@@ -6438,7 +6427,7 @@ Scope {
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "cc" ? bpal.hover : "transparent"
                             }
-                            Glyph { x: 7; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; weight: root.barIconWeight; kind: "cc"; color: bpal.fg }
+                            BarGlyph { x: 6; anchors.verticalCenter: parent.verticalCenter; kind: "cc"; color: bpal.fg }
                             // privacy dots like macOS: orange = microphone, green = camera, purple = screen sharing / recording
                             Row {
                                 id: ccDots
@@ -6475,9 +6464,9 @@ Scope {
                                 anchors.centerIn: parent
                                 text: root.clockText
                                 color: bpal.fg
-                                font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily)
+                                font.family: root.fontForWeight(Font.Medium, bpal.fam)
                                 font.pixelSize: 14
-                                font.weight: Font.DemiBold
+                                font.weight: Font.Medium
                                 font.letterSpacing: 0.1
                                 font.hintingPreference: Font.PreferNoHinting    // hinting snapped the x-height down and made the text look flat
                                 font.kerning: true
