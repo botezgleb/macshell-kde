@@ -464,6 +464,7 @@ var strings = {
     "Known Networks & Other Networks": "Redes conocidas y otras",
     "Networks": "Redes",
     "Plugged in, charging on hold": "Conectado, carga en pausa",
+    "Other Devices": "Otros dispositivos",
     "Known Network": "Red conocida",
     "Known Networks": "Redes conocidas",
     "Other Networks": "Otras redes",

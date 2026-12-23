@@ -2051,6 +2051,40 @@ Scope {
         MouseArea { id: frMa; anchors.fill: parent; hoverEnabled: true; onClicked: fr.clicked() }
     }
 
+    // a small glass capsule: "x" that says what it does under the pointer, or plain words
+    component NcButton: Item {
+        id: nb2
+        required property var t
+        required property var gx
+        property string label
+        property bool cross: false
+        signal clicked()
+        readonly property bool wide: !cross || nbMa.containsMouse
+        width: wide ? nbText.implicitWidth + 22 : 24
+        height: 24
+        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        GGlass { anchors.fill: parent; gx: nb2.gx; cornerR: 12; thickness: 12; shadowAmt: 0; flatInner: 1 }
+        MenuBorder { anchors.fill: parent; cornerR: 12; dark: nb2.gx.dark; tint: nb2.gx.borderTint; amount: 0.5 }
+        Glyph { anchors.centerIn: parent; width: 11; height: 11; kind: "close"; color: nb2.t.fg; opacity: nb2.wide ? 0 : 1; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 120 } } }
+        Text {
+            id: nbText
+            anchors.centerIn: parent
+            opacity: nb2.wide ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 160 } }
+            text: nb2.label; color: nb2.t.fg
+            font.family: root.fontForWeight(Font.Medium, nb2.t.fam); font.pixelSize: 12; font.weight: Font.Medium
+        }
+        MouseArea { id: nbMa; anchors.fill: parent; hoverEnabled: true; onClicked: nb2.clicked() }
+    }
+    component NcTitle: Text {
+        id: nct
+        required property var t
+        color: "white"
+        font.family: root.fontForWeight(Font.DemiBold, nct.t.fam); font.weight: Font.DemiBold
+        layer.enabled: true
+        layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.5; shadowOpacity: 0.55; shadowVerticalOffset: 1 }
+    }
+
     // ── notification card contents (used by the popups and by the notification centre) ──
     component NotifBody: Item {
         id: nb
@@ -2719,7 +2753,10 @@ Scope {
     property string btBusy: ""             // mac of device currently connecting/disconnecting
     property string btError: ""
 
-    function btIconFor(name) {
+    function btIconFor(name, bluez) {
+        // what BlueZ says the device is, when it knows
+        var known = { "audio-headphones": "headphones", "audio-headset": "headphones", "audio-card": "speaker", "input-mouse": "mouse", "input-keyboard": "keyboard", "input-gaming": "gamepad", "phone": "phone" }[String(bluez || "").trim()];
+        if (known) return known;
         var n = (name || "").toLowerCase();
         if (n.indexOf("headphone") >= 0 || n.indexOf("headset") >= 0 || n.indexOf("earbud") >= 0 || n.indexOf("airpod") >= 0 || n.indexOf("buds") >= 0 || n.indexOf("wh-") >= 0 || n.indexOf("wf-") >= 0) return "headphones";
         if (n.indexOf("mouse") >= 0 || n.indexOf("trackpad") >= 0 || n.indexOf("magic mouse") >= 0) return "mouse";
@@ -2741,10 +2778,11 @@ Scope {
             + "timeout 4 bluetoothctl devices 2>/dev/null </dev/null | while read -r _ mac name; do "
             + "[ -n \"$mac\" ] || continue; "
             + "i=$(timeout 3 bluetoothctl info \"$mac\" 2>/dev/null </dev/null); "
-            + "pr=$(printf '%s\\n' \"$i\" | grep -Ec 'Paired: yes|Bonded: yes'); "
-            + "c=$(printf '%s\\n' \"$i\" | grep -c 'Connected: yes'); "
+            + "pr=$(printf '%s\\n' \"$i\" | grep -Eq '^[[:space:]]*(Paired|Bonded): yes' && echo 1 || echo 0); "      // newer BlueZ adds "BREDR.Paired: yes" lines
+            + "c=$(printf '%s\\n' \"$i\" | grep -Eq '^[[:space:]]*Connected: yes' && echo 1 || echo 0); "
             + "b=$(printf '%s\\n' \"$i\" | sed -n 's/.*Battery Percentage: 0x[0-9a-fA-F]* (\\([0-9]*\\)).*/\\1/p' | head -n1); "
-            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$name\"; "
+            + "ic=$(printf '%s\\n' \"$i\" | sed -n 's/^[[:space:]]*Icon: //p' | head -n1); "
+            + "printf 'D:%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$mac\" \"$pr\" \"$c\" \"$b\" \"$name\" \"$ic\"; "
             + "done"
         ]
         stdout: StdioCollector {
@@ -2757,10 +2795,10 @@ Scope {
                     if (l.indexOf("D:") !== 0) continue;
                     var f = l.substring(2).split("\t");
                     if (f.length < 5 || !f[0]) continue;
-                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[4] || "").trim() || mac;
+                    var mac = f[0], isPair = f[1] === "1", isConn = f[2] === "1", name = (f[4] || "").replace(/\x1b\[[0-9;]*m|[\x00-\x1f]/g, "").trim() || mac;      // bluetoothctl colours new devices
                     // BlueZ names an unnamed device after its address with dashes: show those last
                     if (isConn) { connCount++; if (!firstConnName) firstConnName = name; }
-                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name) });
+                    devList.push({ mac: mac, name: name, connected: isConn, paired: isPair, bat: f[3] || "", icon: root.btIconFor(name, f[5]) });
                 }
                 root.btOn = on;
                 devList.sort(function (a, b) {
@@ -4656,7 +4694,7 @@ Scope {
         var rec = {
             nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
             icon: ic || "", urgency: urg, time: Date.now(),
-            timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
+            timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout >= 100 ? n.expireTimeout : n.expireTimeout * 1000) : 0      // milliseconds (seconds in older Quickshell)
         };
         notifHist.insert(0, rec);
         while (notifHist.count > 60) {
@@ -5464,6 +5502,8 @@ Scope {
                     function onSubRequest(n) {
                         if (!ui.toastScreen) return;
                         if (ui.pop === "vol") { volPop.more = !volPop.more; return; }
+                        if (ui.pop === "bt" && btLoad.item) { btLoad.item.othersOpen = !btLoad.item.othersOpen; return; }
+                        if (ui.pop === "notif") { notifPop.toggleGroup(n); return; }
                         if (ui.pop === "wifi" && wifiLoad.item) { wifiLoad.item.othersOpen = !wifiLoad.item.othersOpen; return; }
                         var e = ui.menuModel[n];
                         if (!ui.toastScreen || !ui.isMenu || !e || !e.sub) return;
@@ -7091,164 +7131,97 @@ Scope {
                 Item {
                     id: notifPop
                     z: 10
-                    // anchor X, latched while this popover is open: ui.menuX is shared and is overwritten (e.g. 0 by the Control Center)
-                    // while this one is still folding away, which used to fling its closing animation to the top-left corner
-                    property real mx: 0
-                    readonly property bool latchOn: ui.pop === "notif"
-                    onLatchOnChanged: if (latchOn) mx = ui.menuX
-                    // same morph as the Wi-Fi popover: one glass shape grows out of the bell. When popups merge in it appears
-                    // at once instead (its cards are the popups) and only the chrome builds in around them.
-                    // while clearing the height tracks the collapsing list frame by frame (never shorter than the empty state),
-                    // so the dust and the shrink are one motion; otherwise it eases to its new size
-                    property real fullH: 92 + (notifHist.count === 0 ? 70 : (root.notifClearing ? Math.max(70, nfl.height) : nfl.height)) + 14
-                    Behavior on fullH { enabled: !root.notifClearing; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
+                    // macOS: no panel. The cards stand on the desktop by themselves, one stack per app, and slide in from the right
+                    // edge; a click on a stack fans it out.
                     readonly property real ps: root.barPopupScale
-                    readonly property real fullW: 380
-                    readonly property real srcW: 26
-                    readonly property real srcH: 22
-                    readonly property real srcX: Math.max(0, Math.min(ui.width - srcW, notifPop.mx + 1))
-                    readonly property real srcY: Math.max(0, (root.barH - srcH) / 2)
-                    readonly property real dstX: Math.max(6, ui.width - fullW * ps - 8)
-                    readonly property real dstY: root.barH + 6
+                    readonly property real fullW: 356
+                    readonly property real avail: (ui.height - root.barH - 6) / ps - (ui.ncCal ? cal.height + 24 : 0)
+                    readonly property real contentH: notifHist.count === 0 ? 44 : ncol.height
+                    readonly property real fullH: Math.max(44, Math.min(contentH, avail))
+                    readonly property real dstX: Math.max(6, ui.width - fullW * ps - 12)
+                    readonly property real dstY: root.barH + 8
 
                     readonly property bool merging: ui.toastsShown
                     readonly property bool opening: ui.pop === "notif"
                     property real openT: opening ? 1 : 0
                     Behavior on openT {
                         enabled: !notifPop.merging
-                        NumberAnimation {
-                            duration: notifPop.opening ? 520 : 220
-                            easing.type: notifPop.opening ? Easing.OutBack : Easing.InOutCubic
-                            easing.overshoot: 0.7
-                        }
+                        NumberAnimation { duration: notifPop.opening ? 480 : 240; easing.type: notifPop.opening ? Easing.OutQuint : Easing.InCubic }
                     }
-                    readonly property real t: Math.max(0, Math.min(1, openT))
-                    readonly property real contentT: Math.max(0, Math.min(1, (openT - 0.28) / 0.55))
-                    // chrome (glass fill, header, Do Not Disturb): follows the morph, or builds in on its own while popups merge
-                    property real chromeM: ui.pop === "notif" ? 1 : 0
-                    Behavior on chromeM { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
-                    readonly property real chrome: merging ? chromeM : contentT
-
-                    width: (srcW + (fullW * ps - srcW) * openT) / ps
-                    height: (srcH + (fullH * ps - srcH) * openT) / ps
-                    x: srcX + (dstX - srcX) * openT
-                    y: srcY + (dstY - srcY) * openT
-                    opacity: Math.min(1, t * 4)
+                    width: fullW; height: fullH
+                    x: dstX + (1 - openT) * (fullW * ps + 20)
+                    y: dstY
                     visible: openT > 0.002
                     scale: ps
                     transformOrigin: Item.TopLeft
+                    onOpeningChanged: { if (opening) { fanned = ({}); nfl.contentY = 0; } }
 
-                    readonly property real blurAmt: Math.pow(1 - t, 1.3)
-                    readonly property bool morphing: openT > 0.002 && Math.abs(openT - 1) > 0.002
-                    layer.enabled: morphing
-                    layer.smooth: true
-                    layer.effect: MultiEffect {
-                        blurEnabled: true
-                        blurMax: 48
-                        blur: notifPop.blurAmt * 0.9
-                        autoPaddingEnabled: true
-                    }
-
-                    // exactly the glass + border of the Wi-Fi / Bluetooth / audio popovers (same context, blur, rim, no drop shadow, no inner shading)
-                    PopGlassCtx { id: notifPopGlass; pop: notifPop; frame: ui; source: ui.glassSrc; fullW: notifPop.fullW; fullH: notifPop.fullH }
-                    GGlass {
-                        anchors.fill: parent
-                        opacity: notifPop.merging ? notifPop.chromeM : 1
-                        gx: notifPopGlass.ctx
-                        cornerR: Math.min(26, 8 + 18 * notifPop.t)
-                        thickness: 22
-                        shadowAmt: 0
-                        flatInner: 1
-                    }
-                    // same border as the top-bar menus (File, Edit, ...) and the Wi-Fi / audio popovers
-                    MenuBorder {
-                        z: 2
-                        anchors.fill: parent
-                        cornerR: Math.min(26, 8 + 18 * notifPop.t)
-                        dark: notifPopGlass.ctx.dark
-                        tint: notifPopGlass.ctx.borderTint
-                        amount: 1
-                    }
-                    MouseArea { anchors.fill: parent }      // clicks inside the panel don't close it
-
-                    // the content keeps its full size and is revealed by the growing glass (clipped), so nothing reflows mid-morph
-                    Item {
-                        anchors.fill: parent
-                        clip: true
-                    Item {
-                        id: notifBody
-                        x: 0; y: notifPop.merging ? 0 : 10 * (1 - notifPop.contentT)
-                        width: notifPop.fullW; height: notifPop.fullH
-
-                    Item {
-                        x: 18; y: 14; width: parent.width - 36; height: 26
-                        opacity: notifPop.chrome
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.tr("Notification Center")
-                            color: pal.fg
-                            font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 17; font.weight: Font.DemiBold
+                    // ── stacks ──
+                    property var fanned: ({})            // app → its stack is fanned out
+                    function keyOf(app) { return String(app || "").replace(/ desktop$/i, ""); }
+                    function fan(key, on) { var m = {}; for (var k in fanned) m[k] = fanned[k]; m[key] = on; fanned = m; }
+                    function toggleGroup(n) { var c = ncRep.itemAt(n); if (c) fan(c.key, !fanned[c.key]); }
+                    function cardsOf(key) { var o = []; for (var i = 0; i < ncRep.count; i++) { var c = ncRep.itemAt(i); if (c && c.key === key) o.push(c); } return o; }
+                    function dismissGroup(key) { var l = cardsOf(key); for (var i = 0; i < l.length; i++) l[i].dissolve(fanned[key] ? 1 + i * 45 : 1); }
+                    // where every card goes: called whenever a card's height, entrance or fan-out moves
+                    function place() {
+                        var by = {}, order = [], i;
+                        for (i = 0; i < ncRep.count; i++) {
+                            var c = ncRep.itemAt(i);
+                            if (!c) continue;
+                            if (!by[c.key]) { by[c.key] = []; order.push(c.key); }
+                            by[c.key].push(c);
                         }
-                        Rectangle {
-                            visible: notifHist.count > 0
-                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            width: clrText.implicitWidth + 20; height: 24; radius: 12
-                            color: clrMa.containsMouse ? pal.btnHover : pal.btnOff
-                            Text {
-                                id: clrText
-                                anchors.centerIn: parent
-                                text: I18n.tr("Clear All")
-                                color: pal.fg
-                                font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 12; font.weight: Font.Medium
+                        var y = 38;                       // under the title
+                        for (i = 0; i < order.length; i++) {
+                            var g = by[order[i]], top = g[0], e = top.fanT, n = g.length;
+                            y += 34 * e;                  // the stack's own heading
+                            var cur = y;
+                            for (var k = 0; k < n; k++) {
+                                g[k].gi = k; g[k].gn = n;
+                                g[k].slotY = y + (cur - y) * e;
+                                cur += g[k].height + 8 * g[k].inT;
                             }
-                            MouseArea { id: clrMa; anchors.fill: parent; hoverEnabled: true; onClicked: root.notifClearAnimated() }
+                            var closed = top.height + 8 * Math.min(2, n - 1) * top.inT + 10 * top.inT;
+                            y += closed + (cur + 2 - y - closed) * e;
                         }
+                        ncol.height = Math.max(44, y);
                     }
-                    Item {
-                        x: 12; y: 46; width: parent.width - 24; height: 36
-                        opacity: notifPop.chrome
-                        Rectangle { anchors.fill: parent; radius: 12; color: pal.tile; border.width: 1; border.color: Qt.rgba(pal.tileBorder.r, pal.tileBorder.g, pal.tileBorder.b, pal.tileBorder.a * 0.4) }
-                        Glyph { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; kind: "moon"; color: pal.fg }
-                        Text {
-                            x: 36; anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.tr("Do Not Disturb")
-                            color: pal.fg
-                            font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 13
-                        }
-                        // the same Liquid Glass switch as everywhere else (see GlassSwitch.qml)
-                        PSwitch {
-                            t: pal
-                            anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                            checked: root.notifDnd
-                            onToggled: v => root.notifDnd = v
-                        }
-                    }
-                    Text {
-                        // fades in as the list finishes collapsing (no pop at the end of Clear All)
+
+                    PopGlassCtx { id: notifPopGlass; pop: notifPop; frame: ui; source: ui.glassSrc; fullW: notifPop.fullW; fullH: notifPop.fullH }
+
+                    Item {      // nothing there
+                        id: ncEmpty
+                        anchors.right: parent.right
+                        width: ncEmptyT.implicitWidth + 36; height: 38
                         opacity: notifHist.count === 0 ? 1 : 0
                         visible: opacity > 0.01
                         Behavior on opacity { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-                        x: 0; y: 96; width: parent.width; height: 60
-                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        text: I18n.tr("No Notifications")
-                        color: pal.fg2
-                        font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 14
+                        GGlass { anchors.fill: parent; gx: notifPopGlass.ctx; cornerR: 19; thickness: 18; shadowAmt: 0; flatInner: 1 }
+                        MenuBorder { anchors.fill: parent; cornerR: 19; dark: notifPopGlass.ctx.dark; tint: notifPopGlass.ctx.borderTint; amount: 0.5 }
+                        Text { id: ncEmptyT; anchors.centerIn: parent; text: I18n.tr("No Notifications"); color: pal.fg; font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium }
+                        MouseArea { anchors.fill: parent }
                     }
                     Flickable {
                         id: nfl
-                        opacity: notifPop.merging ? 1 : notifPop.contentT
-                        x: 12; y: 92
-                        width: parent.width - 24
-                        height: Math.min(ncol.height, 440)
+                        width: parent.width; height: notifPop.fullH
                         contentHeight: ncol.height
-                        clip: true
+                        clip: ncol.height > height + 1 && ui.ncCal      // otherwise the list just runs off the screen's lower edge
+                        interactive: ncol.height > height
                         boundsBehavior: Flickable.StopAtBounds
-                        Column {
+                        Item {
                             id: ncol
                             width: nfl.width
-                            spacing: 8
+                            Item {
+                                width: parent.width; height: 30
+                                visible: notifHist.count > 0
+                                NcTitle { t: pal; x: 6; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Notification Center"); font.pixelSize: 16 }
+                                NcButton { t: pal; gx: notifPopGlass.ctx; anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; cross: true; label: I18n.tr("Clear All"); onClicked: root.notifClearAnimated() }
+                            }
                             Repeater {
+                                id: ncRep
                                 model: notifHist
+                                onCountChanged: Qt.callLater(notifPop.place)
                                 delegate: Dissolve {
                                     id: hcd
                                     required property int nid
@@ -7260,6 +7233,16 @@ Scope {
                                     required property int urgency
                                     required property real time
                                     width: ncol.width
+                                    readonly property string key: notifPop.keyOf(app)
+                                    property int gi: 0                  // place in its stack, 0 = the newest, on top
+                                    property int gn: 1                  // cards in the stack
+                                    property real slotY: 0
+                                    property real fanT: notifPop.fanned[key] ? 1 : 0
+                                    Behavior on fanT { NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
+                                    onFanTChanged: Qt.callLater(notifPop.place)
+                                    onInTChanged: Qt.callLater(notifPop.place)
+                                    onHeightChanged: Qt.callLater(notifPop.place)
+                                    y: slotY
                                     // entrance: grows into the list (cards below glide down), slides in from above, comes into focus
                                     property real inT: 0
                                     property bool snapIn: false
@@ -7272,8 +7255,9 @@ Scope {
                                     function flyFromPopup() {
                                         var f = root.notifMergeFrom[hcd.nid];
                                         if (!f || flipAnim.running) return;
+                                        notifPop.place();
                                         // the card's final width is the panel's list width (the list may not be laid out yet)
-                                        var cw = notifPop.fullW - 24;
+                                        var cw = notifPop.fullW;
                                         if (!(cw > 0)) return;
                                         var here = hcd.mapToItem(ui, 0, 0);
                                         hcd.flipX = f.x + f.w - (here.x + cw);      // right edges line up (scale origin is the right edge)
@@ -7297,12 +7281,14 @@ Scope {
                                     }
                                     height: hc.height * inT
                                     cardH: hc.height
-                                    opacity: inT
+                                    // the cards under the top one only show once the stack is fanned out: the glass is see-through
+                                    opacity: inT * (gi === 0 ? 1 : fanT)
+                                    visible: opacity > 0.01
                                     transform: [
                                         Scale { origin.x: hcd.width; origin.y: 0; xScale: hcd.flipS; yScale: hcd.flipS },
                                         Translate { x: hcd.flipX; y: (hcd.inT - 1) * 18 + hcd.flipY }
                                     ]
-                                    z: (flipAnim.running || flyDelay.running) ? 10 : 0
+                                    z: (flipAnim.running || flyDelay.running) ? 100 : -gi
                                     // after the dust: the gap closes smoothly, then the entry is removed
                                     onDone: { if (root.notifClearing) return; hcd.inT = 0; delT.restart(); }
                                     Timer { id: delT; interval: 560; onTriggered: root.notifDelete(hcd.nid) }
@@ -7316,41 +7302,69 @@ Scope {
                                             collapseT.interval = 120 + hcd.index * 55; collapseT.restart();
                                         }
                                     }
-                                Rectangle {
+                                Item {
                                     id: hc
                                     readonly property int nid: hcd.nid
-                                    readonly property string app: hcd.app
-                                    readonly property string summary: hcd.summary
-                                    readonly property string body: hcd.body
-                                    readonly property string icon: hcd.icon
-                                    readonly property int urgency: hcd.urgency
-                                    readonly property real time: hcd.time
+                                    readonly property bool stack: hcd.gn > 1 && hcd.fanT < 0.5
                                     width: hcd.width
                                     height: hbody.height
-                                    radius: 18
-                                    color: pal.tile
-                                    border.width: 1; border.color: Qt.rgba(pal.tileBorder.r, pal.tileBorder.g, pal.tileBorder.b, pal.tileBorder.a * 0.4)
+                                    // the rest of the stack peeks out from under the top card
+                                    Repeater {
+                                        model: hcd.gi === 0 ? Math.min(2, hcd.gn - 1) : 0
+                                        delegate: Item {
+                                            id: peek
+                                            required property int index
+                                            x: 14 * (index + 1); width: hc.width - 2 * x
+                                            y: hc.height + 8 * index; height: 7.5
+                                            opacity: (1 - hcd.fanT) * (1 - 0.2 * index)
+                                            visible: opacity > 0.02
+                                            clip: true
+                                            Item { x: 9; width: parent.width - 18; height: 6; KdeBlur { radius: 0 } }      // inside the rounded corners
+                                            Rectangle {
+                                                width: parent.width; height: 50; y: 7.5 - height; radius: 18
+                                                color: notifPopGlass.ctx.dark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.45)
+                                                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.22)
+                                            }
+                                        }
+                                    }
+                                    // the heading of a fanned-out stack
+                                    Item {
+                                        visible: hcd.gi === 0 && hcd.fanT > 0.02
+                                        opacity: hcd.fanT
+                                        y: -32; width: parent.width; height: 26
+                                        NcTitle { t: pal; x: 6; anchors.verticalCenter: parent.verticalCenter; text: hcd.key; font.pixelSize: 14; width: parent.width - 150; elide: Text.ElideRight }
+                                        Row {
+                                            anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 6
+                                            NcButton { t: pal; gx: notifPopGlass.ctx; label: I18n.tr("Show Less"); onClicked: notifPop.fan(hcd.key, false) }
+                                            NcButton { t: pal; gx: notifPopGlass.ctx; cross: true; label: I18n.tr("Clear All"); onClicked: notifPop.dismissGroup(hcd.key) }
+                                        }
+                                    }
+                                    GGlass { anchors.fill: parent; gx: notifPopGlass.ctx; cornerR: 22; thickness: 22; tintMul: 1.6; shadowAmt: 0; flatInner: 1 }
+                                    MenuBorder { anchors.fill: parent; cornerR: 22; dark: notifPopGlass.ctx.dark; tint: notifPopGlass.ctx.borderTint; amount: 0.5 }
                                     HoverHandler { id: hhov }
                                     MouseArea {
                                         anchors.fill: parent
-                                        onClicked: { root.notifActivate(hc.nid); ui.pop = ""; }
+                                        onClicked: {
+                                            if (hc.stack) { notifPop.fan(hcd.key, true); return; }
+                                            root.notifActivate(hc.nid); ui.pop = "";
+                                        }
                                     }
                                     NotifBody {
                                         id: hbody
                                         t: pal
                                         width: parent.width
-                                        app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon
-                                        urgency: hc.urgency; stamp: hc.time; nowMs: clock.date.getTime()
+                                        app: hcd.key; summary: hcd.summary; body: hcd.body; icon: hcd.icon
+                                        urgency: hcd.urgency; stamp: hcd.time; nowMs: clock.date.getTime()
                                         showTime: true
                                         showClose: hhov.hovered
-                                        onCloseClicked: hcd.dissolve(1)          // dust away, then removed
+                                        // dust away, then removed; on a closed stack the whole stack goes
+                                        onCloseClicked: { if (hc.stack) notifPop.dismissGroup(hcd.key); else hcd.dissolve(1); }
                                     }
                                 }
                                 }
                             }
                         }
-                    }
-                    }
                     }
                 }
 
@@ -8196,6 +8210,13 @@ Scope {
                     id: btContent
                     Column {
                         id: btCol
+                        // macOS: your own devices, then the ones around folded under "Other Devices" (nameless ones left out)
+                        readonly property var mine: root.btDevices.filter(function (d) { return d.paired || d.connected; })
+                        readonly property var others: root.btDevices.filter(function (d) { return !d.paired && !d.connected && !/^([0-9A-F]{2}[-:]){5}[0-9A-F]{2}$/i.test(d.name); })
+                        property bool othersOpen: false
+                        readonly property bool showOthers: othersOpen || mine.length === 0
+                        readonly property string popNow: ui.pop
+                        onPopNowChanged: othersOpen = false
                         property var pp: pal                // palette: the panel palette in the popover, ccPal in the Control Center
                         property bool showBack: false       // Control Center page: show the back arrow
                         signal back()
@@ -8237,45 +8258,17 @@ Scope {
                         }
 
                         Text {
-                            visible: root.btOn && root.btDevices.length === 0
-                            width: parent.width; height: 56
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            text: root.btScanning ? I18n.tr("Searching for devices\u2026") : I18n.tr("No devices found")
+                            visible: root.btOn && btCol.mine.length > 0
+                            leftPadding: 6
+                            text: I18n.tr("Devices")
                             color: pp.fg2
-                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
-                        }
-
-                        Item {
-                            visible: root.btOn && root.btDevices.length > 0
-                            width: parent.width; height: 22
-                            Text {
-                                x: 6; anchors.verticalCenter: parent.verticalCenter
-                                text: I18n.tr("Devices")
-                                color: pp.fg2
-                                font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize: 11; font.weight: Font.DemiBold
-                            }
-                            Row {
-                                anchors.right: parent.right; anchors.rightMargin: 6
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 4
-                                Text {
-                                    visible: root.btScanning
-                                    text: I18n.tr("Scanning\u2026")
-                                    color: pp.fg2; font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 11
-                                }
-                                Text {
-                                    visible: !root.btScanning
-                                    text: I18n.tr("Scan")
-                                    color: root.accent; font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize: 11; font.weight: Font.DemiBold
-                                    MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: root.scanBt() }
-                                }
-                            }
+                            font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize: 12; font.weight: Font.DemiBold
                         }
 
                         // the list
                         Flickable {
                             id: btFlick
-                            visible: root.btOn && root.btDevices.length > 0
+                            visible: root.btOn
                             width: parent.width
                             height: Math.min(btList.height, 300)
                             contentWidth: width
@@ -8287,96 +8280,66 @@ Scope {
                                 id: btList
                                 width: btFlick.width
                                 Repeater {
-                                    model: root.btDevices
+                                    // one list, with the "Other Devices" heading as a row of its own
+                                    model: btCol.mine.concat([{ mac: "", heading: true, name: "", connected: false, paired: false, bat: "", icon: "" }], btCol.showOthers ? btCol.others : [])
                                     delegate: Item {
                                         id: devRow
                                         required property var modelData
-                                        readonly property bool busy: root.btBusy === modelData.mac
-                                        width: btList.width; height: 38
+                                        readonly property bool head: modelData.heading === true
+                                        readonly property bool busy: !head && root.btBusy === modelData.mac
+                                        width: btList.width; height: head ? 30 : 36
 
+                                        FoldRow {
+                                            visible: devRow.head
+                                            t: pp; open: btCol.showOthers
+                                            text: btCol.showOthers && btCol.others.length === 0 ? (root.btScanning ? I18n.tr("Searching for devices\u2026") : I18n.tr("No devices found")) : I18n.tr("Other Devices")
+                                            onClicked: { btCol.othersOpen = !btCol.othersOpen; if (btCol.othersOpen) root.scanBt(); }
+                                        }
                                         Rectangle {
                                             anchors.fill: parent
-                                            radius: 8
-                                            color: root.accent
-                                            visible: bma.containsMouse
+                                            radius: 12
+                                            color: pp.hover
+                                            visible: !devRow.head && bma.containsMouse
                                         }
-
-                                        Glyph {
-                                            visible: devRow.modelData.connected
-                                            x: 9; anchors.verticalCenter: parent.verticalCenter
-                                            width: 14; height: 14
-                                            kind: "check"
-                                            color: bma.containsMouse ? "white" : pp.fg
+                                        Rectangle {
+                                            visible: !devRow.head
+                                            x: 4; anchors.verticalCenter: parent.verticalCenter
+                                            width: 26; height: 26; radius: 13
+                                            color: devRow.modelData.connected ? pp.accent : pp.btnOff
+                                            Glyph {
+                                                anchors.centerIn: parent
+                                                width: 14; height: 14
+                                                kind: devRow.modelData.icon || "bluetooth"
+                                                color: devRow.modelData.connected ? "white" : pp.fg
+                                            }
                                         }
-                                        Glyph {
-                                            visible: !devRow.modelData.connected
-                                            x: 9; anchors.verticalCenter: parent.verticalCenter
-                                            width: 14; height: 14
-                                            kind: devRow.modelData.icon || "bluetooth"
-                                            color: bma.containsMouse ? "white" : pp.fg2
-                                        }
-
                                         Text {
-                                            x: 30
+                                            visible: !devRow.head
+                                            x: 38
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: parent.width - 30 - 100
+                                            width: parent.width - 38 - (devNote.text !== "" ? devNote.implicitWidth + 20 : 12)
                                             elide: Text.ElideRight
                                             text: devRow.modelData.name || devRow.modelData.mac
-                                            color: bma.containsMouse ? "white" : pp.fg
+                                            color: pp.fg
                                             font.family: root.fontForWeight((devRow.modelData.connected ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
                                             font.weight: (pp === ccPal || devRow.modelData.connected) ? Font.DemiBold : Font.Normal
                                         }
-
                                         Text {
-                                            visible: devRow.busy
+                                            id: devNote
+                                            visible: !devRow.head
                                             anchors.right: parent.right; anchors.rightMargin: 12
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: devRow.modelData.connected ? I18n.tr("Disconnecting\u2026") : I18n.tr("Connecting\u2026")
-                                            color: bma.containsMouse ? "white" : pp.fg2
-                                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
-                                        }
-
-                                        Text {
-                                            visible: !devRow.busy && devRow.modelData.connected && bma.containsMouse
-                                            anchors.right: parent.right; anchors.rightMargin: 12
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: I18n.tr("Disconnect")
-                                            color: "white"
-                                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
-                                        }
-
-                                        Text {
-                                            visible: !devRow.busy && devRow.modelData.connected && !bma.containsMouse
-                                            anchors.right: parent.right; anchors.rightMargin: 12
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: I18n.tr("Connected")
+                                            text: devRow.head ? "" : devRow.busy ? (devRow.modelData.connected ? I18n.tr("Disconnecting\u2026") : I18n.tr("Connecting\u2026"))
+                                                  : bma.containsMouse ? (devRow.modelData.connected ? I18n.tr("Disconnect") : I18n.tr("Connect"))
+                                                  : (devRow.modelData.connected && devRow.modelData.bat !== "" ? devRow.modelData.bat + "%" : "")
                                             color: pp.fg2
                                             font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
                                         }
-
-                                        Text {
-                                            visible: !devRow.busy && !devRow.modelData.connected && bma.containsMouse
-                                            anchors.right: parent.right; anchors.rightMargin: 12
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: I18n.tr("Connect")
-                                            color: "white"
-                                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
-                                        }
-
-                                        Text {
-                                            visible: !devRow.busy && !devRow.modelData.connected && !bma.containsMouse && devRow.modelData.paired
-                                            anchors.right: parent.right; anchors.rightMargin: 12
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: I18n.tr("Paired")
-                                            color: pp.fg2
-                                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
-                                        }
-
                                         MouseArea {
                                             id: bma
                                             anchors.fill: parent
                                             hoverEnabled: true
-                                            enabled: !devRow.busy
+                                            enabled: !devRow.busy && !devRow.head
                                             onClicked: root.connectBt(devRow.modelData.mac, devRow.modelData.connected)
                                         }
                                     }
@@ -8399,13 +8362,13 @@ Scope {
                             width: parent.width; height: 30
                             Rectangle {
                                 anchors.fill: parent; radius: 8
-                                color: root.accent
+                                color: pp.hover
                                 visible: bsa.containsMouse
                             }
                             Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                x: 6; anchors.verticalCenter: parent.verticalCenter
                                 text: I18n.tr("Bluetooth Settings\u2026")
-                                color: bsa.containsMouse ? "white" : pp.fg
+                                color: pp.fg
                                 font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
                             }
                             MouseArea {
@@ -8502,7 +8465,7 @@ Scope {
                     readonly property bool shown: ui.pop === "cal" || inNc
                     width: ui.ncCal ? notifPop.fullW : 310
                     height: calCol.height + 28
-                    x: Math.max(6, ui.width - width - 8)
+                    x: ui.ncCal ? notifPop.dstX + notifPop.fullW * root.barPopupScale - width : Math.max(6, ui.width - width - 8)
                     y: ui.ncCal ? notifPop.dstY + notifPop.fullH * root.barPopupScale + 10 : root.barH + 6
                     Behavior on y { enabled: cal.shown; NumberAnimation { duration: 560; easing.type: Easing.OutQuint } }
                     opacity: shown ? 1 : 0
