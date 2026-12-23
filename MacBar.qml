@@ -5219,6 +5219,20 @@ Scope {
                     onHoveredChanged: if (hovered) fsShowT.restart(); else fsShowT.stop()
                 }
             }
+            // Input regions. They sit outside `ui` on purpose: a Region follows its item's own geometry but not that of the item's
+            // parents, so inside `ui` (which slides off the top on a full-screen Space) the bar's region stayed off-screen for good
+            // and clicks went through the bar, also after leaving the Space.
+            Item {
+                id: maskItem
+                width: parent.width
+                height: (ui.pop !== "" && ui.pop !== "spot") ? parent.height : root.barH
+            }
+            Item {
+                id: toastMask
+                x: toastArea.x; y: ui.y + toastArea.y
+                width: ui.toastsShown ? toastArea.width : 0
+                height: ui.toastsShown ? toastArea.height : 0
+            }
             Item {   // input region of the title strip while it is shown
                 id: fsTitleMask
                 y: root.barH
@@ -6014,13 +6028,6 @@ Scope {
                     }
                 }
 
-                Item {
-                    id: maskItem
-                    x: 0; y: 0
-                    width: ui.width
-                    height: (ui.pop !== "" && ui.pop !== "spot") ? ui.height : root.barH
-                }
-
                 // Liquid Glass menu bar strip: the bar itself refracts the live backdrop (wallpaper + windows), like the popovers.
                 // Settings → Menu Bar → "Liquid Glass bar". Sits under every bar item.
                 LGlass {
@@ -6768,12 +6775,6 @@ Scope {
                 }
 
                 // ═════════ notification popups (top right, under the bar) ═════════
-                Item {
-                    id: toastMask
-                    x: toastArea.x; y: toastArea.y
-                    width: ui.toastsShown ? toastArea.width : 0
-                    height: ui.toastsShown ? toastArea.height : 0
-                }
                 Item {
                     id: toastArea
                     z: 12
