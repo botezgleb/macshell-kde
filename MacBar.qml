@@ -1201,6 +1201,19 @@ Scope {
                     rrect(4, 8, 10, 7.6, 1.8); ctx.stroke();
                     ctx.beginPath(); ctx.moveTo(6.4, 8); ctx.lineTo(6.4, 6.4); ctx.arc(9, 6.4, 2.6, PI, 0, false); ctx.lineTo(11.6, 8); ctx.stroke();
                     circ(9, 11.8, 1.1); ctx.fill();
+                } else if (k === "m_clock") {                // Recent Items
+                    circ(9, 9, 6.7); ctx.stroke(); poly([9, 4.9, 9, 9, 11.8, 10.6], false);
+                } else if (k === "m_force") {                // Force Quit: octagon with an x
+                    poly([6.2, 2.3, 11.8, 2.3, 15.7, 6.2, 15.7, 11.8, 11.8, 15.7, 6.2, 15.7, 2.3, 11.8, 2.3, 6.2, 6.2, 2.3], false);
+                    line(6.7, 6.7, 11.3, 11.3); line(11.3, 6.7, 6.7, 11.3);
+                } else if (k === "m_down") {                 // Downloads: arrow in a ring
+                    circ(9, 9, 6.7); ctx.stroke(); line(9, 5.4, 9, 12.4); poly([6.2, 9.8, 9, 12.6, 11.8, 9.8], false);
+                } else if (k === "m_home") {
+                    poly([2.4, 9, 9, 3, 15.6, 9], false); poly([4.4, 7.6, 4.4, 15, 13.6, 15, 13.6, 7.6], false);
+                    poly([7.4, 15, 7.4, 10.8, 10.6, 10.8, 10.6, 15], false);
+                } else if (k === "m_trash") {
+                    line(3.2, 4.8, 14.8, 4.8); poly([6.8, 4.6, 7.2, 2.7, 10.8, 2.7, 11.2, 4.6], false);
+                    poly([4.4, 5, 5.2, 15.4, 12.8, 15.4, 13.6, 5], false); line(7.5, 7.8, 7.7, 12.6); line(10.5, 7.8, 10.3, 12.6);
                 } else if (k === "m_logout") {               // Log Out: ring with a person
                     circ(9, 9, 6.7); ctx.stroke();
                     circ(9, 7.2, 1.9); ctx.fill();
@@ -2238,6 +2251,8 @@ Scope {
     readonly property var activeTl: tlm.activeToplevel
     readonly property string activeAppId: activeTl ? (activeTl.appId || "") : ""
     readonly property string appName: {
+        // KDE port: as on a Mac the desktop belongs to Finder, which is Dolphin here
+        if (onKde && (activeAppId === "" || activeAppId === "org.kde.dolphin")) return "Finder";
         if (activeAppId === "") return I18n.tr("Desktop");
         // MacShell's own windows (all "org.quickshell")
         if (activeAppId === "org.quickshell") return (activeTl.title === "Clock" || activeTl.title === "App Store") ? I18n.tr(activeTl.title)
@@ -2293,7 +2308,7 @@ Scope {
         }
         return out;
     }
-    function isMenuName(n) { return ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(n) >= 0 || /^m\d+$/.test(n); }
+    function isMenuName(n) { return ["apple", "app", "file", "edit", "view", "go", "window", "help"].indexOf(n) >= 0 || /^m\d+$/.test(n); }
     onActiveTlChanged: { refreshActive(); swTrack(); }      // swTrack = window-switcher recent-app order
     Process {
         id: awProc
@@ -2307,6 +2322,25 @@ Scope {
             }
         }
     }
+    readonly property bool onDesktop: onKde && activeAppId === ""       // no window has the focus: Finder's menus
+    // the apps with a window, for the Force Quit submenu: [{ name, pid }]
+    function runningApps() {
+        var cl = (hub && hub.kwin) ? hub.kwin.clients : [], seen = {}, out = [];
+        for (var i = 0; i < cl.length; i++) {
+            var c = cl[i], pid = Number(c.pid), cls = String(c["class"] || "");
+            if (!(pid > 1) || pid === Quickshell.processId || seen[pid]) continue;
+            seen[pid] = true;
+            var e = lookup(cls);
+            out.push({ name: cls === "org.kde.dolphin" ? "Finder" : (e ? e.name : (cls || c.title)), pid: pid });
+        }
+        return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }
+    function recentMenu() {
+        var out = [];
+        for (var i = 0; i < recentHits.length && out.length < 10; i++)
+            out.push((function (p) { return mi(p.substring(p.lastIndexOf("/") + 1) || p, "", function () { root.openPath(p); }); })(recentHits[i].path));
+        return out.length ? out : [dis(mi(I18n.tr(recentLoading ? "Loading recent files\u2026" : "No recent files"), "", null), true)];
+    }
     readonly property var menuTitles: {
         var t = [{ id: "apple", label: "" }, { id: "app", label: appName, bold: true }];
         if (appMenu && appMenu.menus && appMenu.menus.length > 0) {
@@ -2316,7 +2350,8 @@ Scope {
         return t.concat([
             { id: "file", label: I18n.tr("File") },
             { id: "edit", label: I18n.tr("Edit") },
-            { id: "view", label: I18n.tr("View") },
+            { id: "view", label: I18n.tr("View") }
+        ], onDesktop ? [{ id: "go", label: I18n.tr("Go") }] : [], [
             { id: "window", label: I18n.tr("Window") },
             { id: "help", label: I18n.tr("Help") }
         ]);
@@ -3248,9 +3283,12 @@ Scope {
     // `qs ipc call bar pop <name> <x>`: open a menu-bar popover / menu (apple, app, file, edit, view, window, help, m<N>,
     // wifi, bt, vol, kb, cal...) at x, or "" to close; for testing and hotkeys, no clicking needed
     signal popRequest(string name, int x)
+    signal subRequest(int n)
     IpcHandler {
         target: "bar"
         function pop(name: string, x: int): void { root.popRequest(name, x); }
+        // open the submenu of the n-th entry of the open menu, as resting the pointer on it does
+        function sub(n: int): void { root.subRequest(n); }
         // full-screen Space: slide the menu bar + title strip in (true) / out (false), as resting the pointer at the top does
         function fs(show: bool): void { root.fsRequest(show); }
     }
@@ -3761,12 +3799,21 @@ Scope {
             }), "m_about"));
             m.push(msep());
             m.push(ico(mi("System Settings\u2026", "", function () { root.openSettings(); }), "gear"));
+            if (onKde) {
+                if (lookup("org.kde.discover")) m.push(ico(mi("App Store\u2026", "", function () { root.runEntry(root.lookup("org.kde.discover")); }), "appstore"));
+                m.push(msep());
+                var rec = ico(mi("Recent Items", "", null), "m_clock"); rec.sub = recentMenu(); m.push(rec);
+                m.push(msep());
+                var fq = ico(mi("Force Quit", "", null), "m_force"), ra = runningApps();
+                fq.sub = ra.map(function (a) { return mc(a.name, function () { Quickshell.execDetached(["kill", "-9", String(a.pid)]); }); });
+                m.push(dis(fq, ra.length === 0));
+            }
             m.push(msep());
             m.push(ico(mi("Sleep", "", function () { root.sleepMachine(); }), "moon"));
             m.push(ico(mc("Restart\u2026", function () { sh("systemctl reboot"); }), "m_restart"));
             m.push(ico(mc("Shut Down\u2026", function () { sh("systemctl poweroff"); }), "m_power"));
             m.push(msep());
-            m.push(ico(mi("Lock Screen", "", function () { root.lockScreen(); }), "m_lock"));
+            m.push(ico(mi("Lock Screen", onKde ? "Meta+L" : "", function () { root.lockScreen(); }), "m_lock"));
             m.push(ico(mc("Log Out\u2026", function () { root.logOut(); }), "m_logout"));
         } else {
             var id = activeAppId.toLowerCase(), kind = appKind(id), has = activeAppId !== "";
@@ -3775,7 +3822,21 @@ Scope {
             var floating = aw ? aw.floating === true : false, fsMode = aw ? Number(aw.fullscreen) : 0;
             var n = appName;
 
-            if (name === "app") {
+            var hd = hub ? hub.desktop : null, dk = hub ? hub.dock : null;
+            function dir(d) { return function () { root.sh("xdg-open \"" + d + "\""); }; }
+            if (onDesktop && name === "app") {
+                m.push(ico(mi("Settings\u2026", "", function () { if (dk) dk.openPrefs("dock"); }), "gear"));
+                m.push(msep());
+                m.push(ico(dis(mc("Empty Trash\u2026", function () { dk.emptyTrash(); }), !dk || !dk.trashFull), "m_trash"));
+            } else if (onDesktop && name === "go") {
+                m.push(ico(mi("Recents", "", function () { root.sh("command -v dolphin >/dev/null && exec dolphin --new-window recentlyused:/files; exec xdg-open \"$HOME\""); }), "m_clock"));
+                m.push(ico(mi("Documents", "", dir("$(xdg-user-dir DOCUMENTS)")), "doc"));
+                m.push(ico(mi("Desktop", "", dir("$(xdg-user-dir DESKTOP)")), "monitor"));
+                m.push(ico(mi("Downloads", "", dir("$(xdg-user-dir DOWNLOAD)")), "m_down"));
+                m.push(ico(mi("Home", "", dir("$HOME")), "m_home"));
+                m.push(ico(mi("Computer", "", dir("/")), "layers"));
+                m.push(ico(mi("Applications", "", function () { root.spotOpen("apps"); }), "appstore"));
+            } else if (name === "app") {
                 if (!has) {
                     m.push(mi("New Terminal", "", function () { sh(terminal); }));
                     m.push(mi("Open Home Folder", "", function () { sh(filesCmd); }));
@@ -3795,7 +3856,13 @@ Scope {
                     m.push(mc("Force Quit " + n, function () { root.forceQuitActive(aw); }));
                 }
             } else if (name === "file") {
-                if (!has) {
+                if (onDesktop) {
+                    m.push(mi("New Finder Window", "", function () { sh(filesCmd); }));
+                    m.push(dis(mi("New Folder", "", function () { hd.newFolder(); }), !hd || !hd.enabled));
+                    m.push(mi("New Terminal", "", function () { sh(terminal); }));
+                    m.push(msep());
+                    m.push(mi("Find\u2026", "Alt+Space", function () { root.search(); }));
+                } else if (!has) {
                     m.push(mi("New Terminal", "", function () { sh(terminal); }));
                     m.push(mi("New Files Window", "", function () { sh(filesCmd); }));
                 } else {
@@ -3866,6 +3933,11 @@ Scope {
                             m.push(mi("Developer Tools", "F12", keys([], "F12")));
                         }
                     }
+                    m.push(msep());
+                }
+                if (onDesktop) {
+                    m.push(mi("Edit Widgets\u2026", "", function () { if (hub.widgets) hub.widgets.editing = true; }));
+                    m.push(mi("Change Wallpaper\u2026", "", function () { if (dk) dk.openPrefs("wallpaper"); }));
                     m.push(msep());
                 }
                 m.push(mchk("Dark Mode", "", root.darkMode, function () { root.setAppearance(root.darkMode ? "light" : "dark"); }));
@@ -5340,12 +5412,22 @@ Scope {
                 property var trayStack: []          // submenu path (QsMenuEntry objects) inside that menu
                 Timer { interval: 1500; repeat: true; running: ui.pop === "vol"; onTriggered: root.audioTick++ }
                 readonly property bool toastScreen: Quickshell.screens.length === 1 || (Hyprland.focusedMonitor !== null && Hyprland.focusedMonitor.name === win.modelData.name)
+                Connections {      // Recent Items: the list is read while the menu is already open
+                    target: root
+                    function onRecentHitsChanged() { if (ui.pop === "apple" && ui.subModel.length === 0) ui.menuModel = root.menuModelFor("apple"); }
+                }
                 // the Control Center IPC: the focused screen opens it
                 Connections {
                     target: root
                     function onCcRequest(open) {
                         if (!ui.toastScreen || !root.ccEnabled) return;
                         ui.pop = (open && ui.pop !== "cc") ? "cc" : "";
+                    }
+                    function onSubRequest(n) {
+                        var e = ui.menuModel[n];
+                        if (!ui.toastScreen || !ui.isMenu || !e || !e.sub) return;
+                        var h = 7; for (var i = 0; i < n; i++) h += ui.menuModel[i].kind === "sep" ? 11 : 26;
+                        ui.subY = h; ui.subModel = e.sub;
                     }
                     function onPopRequest(name, x) {
                         if (!ui.toastScreen) return;
@@ -5518,6 +5600,7 @@ Scope {
                     if (pop !== "cc") ccPage = "";
                     root.notifOpen = (pop === "notif");
                     if (root.notifOpen) root.notifUnread = 0;
+                    if (pop === "apple" && root.onKde) root.loadRecents();
                     if (pop === "wifi") { root.wifiError = ""; root.scanWifi(); root.refreshConnections(); }
                     if (pop === "bt") { root.btError = ""; root.scanBt(); root.refreshBt(); }
                     if (pop === "spot") {
@@ -7386,10 +7469,39 @@ Scope {
                         for (var i = 0; i < ui.subModel.length; i++) if (ui.subModel[i].checked !== undefined) return true;
                         return false;
                     }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: ui.glassSrc
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.panelDarkMode
+                        bx: subPop.x; by: subPop.y
+                        capScale: root.barPopupScale
+                        magnifyMul: 0
+                        refreshOnResize: true
+                        shadowAmt: 0
+                        flatInner: 1
+                        rimTint: 1
+                        ringW: 1.4
+                        cornerR: 14
+                        tint: root.panelDarkMode ? Math.max(root.glassOpacity, 0.55) : root.glassOpacity
+                        thickness: 22
+                        strength: 0.55 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: 41
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                    }
+                    // dark mode: Dock-label style dark tint over the glass
                     Rectangle {
+                        visible: root.panelDarkMode
                         anchors.fill: parent
                         radius: 14
-                        color: root.panelDarkMode ? Qt.rgba(42 / 255, 42 / 255, 47 / 255, 0.97) : Qt.rgba(246 / 255, 246 / 255, 248 / 255, 0.97)
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(56 / 255, 56 / 255, 62 / 255, 0.34) }
+                            GradientStop { position: 1.0; color: Qt.rgba(30 / 255, 30 / 255, 34 / 255, 0.38) }
+                        }
                     }
                     MenuBorder {
                         z: 2
@@ -7410,6 +7522,7 @@ Scope {
                                 readonly property bool isSep: modelData.kind === "sep"
                                 readonly property bool off: !isSep && modelData.disabled === true
                                 readonly property bool hot: !isSep && !off && sma.containsMouse
+                                readonly property bool armedNow: !isSep && modelData.confirm === true && ui.armed === "sub:" + modelData.label
                                 width: subCol.width
                                 height: isSep ? 11 : 26
                                 Rectangle {
@@ -7422,7 +7535,7 @@ Scope {
                                     visible: si.hot
                                     anchors.fill: parent
                                     radius: 6
-                                    color: root.accent
+                                    color: si.armedNow ? "#FF453A" : root.accent
                                 }
                                 Text {
                                     visible: !si.isSep && si.modelData.checked === true
@@ -7439,7 +7552,7 @@ Scope {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - x - 12 - (ssc.visible ? ssc.implicitWidth + 12 : 0)
                                     elide: Text.ElideRight
-                                    text: si.isSep ? "" : si.modelData.label
+                                    text: si.isSep ? "" : (si.armedNow ? I18n.tr("Click again to confirm") : si.modelData.label)
                                     color: si.hot ? "white" : (si.off ? panelPal.fg2 : panelPal.fg)
                                     font.family: Fonts.forWeight(Font.Normal, "Open Runde")
                                     font.pixelSize: 13
@@ -7463,6 +7576,7 @@ Scope {
                                     hoverEnabled: true
                                     onClicked: {
                                         if (si.modelData.sub !== undefined) { ui.subModel = si.modelData.sub; return; }   // deeper level: shown in place
+                                        if (si.modelData.confirm === true && !si.armedNow) { ui.armed = "sub:" + si.modelData.label; return; }
                                         var run = si.modelData.run;
                                         ui.pop = "";
                                         if (run) run();
