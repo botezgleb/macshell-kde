@@ -15,8 +15,12 @@ mkdir -p "$H"
 SND="${XDG_DATA_HOME:-$HOME/.local/share}/sounds/macshell"
 [ -s "$SND/pop.wav" ] || python3 "$ROOT/hypr-macshell/scripts/macshell-make-sounds.py" "$SND" >/dev/null 2>&1
 
-# app icons for the Dock / Spotlight / switcher: the session's icon theme (macshell-kde-look sets WhiteSur-dark)
-[ -n "${QS_ICON_THEME:-}" ] || export QS_ICON_THEME="$(kreadconfig6 --group Icons --key Theme 2>/dev/null)"
+# macOS window look + Cmd+Tab-like switcher, this session only (undone by macshell-kde-restore-look.service). It takes ~2.5 s,
+# so it runs beside the shell instead of before it
+"$HERE/macshell-kde-look" apply &
+
+# app icons for the Dock / Spotlight / switcher: the theme macshell-kde-look sets
+[ -n "${QS_ICON_THEME:-}" ] || export QS_ICON_THEME="$("$HERE/macshell-kde-look" icon-theme 2>/dev/null)"
 
 # the hyprctl stand-in, for MacShell only
 export PATH="$HERE:$PATH"

@@ -82,7 +82,19 @@ ff_restore() {
     done
 }
 
+icon_theme() {   # the first of ours that is installed
+    for i in "$MAC_ICONS" WhiteSur-dark; do
+        for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+            [ -d "$d/$i" ] && { echo "$i"; return 0; }
+        done
+    done
+    return 1
+}
+
 case "${1:-}" in
+icon-theme)      # what "apply" sets: the shell starts while that is still running
+    icon_theme || kreadconfig6 --group Icons --key Theme
+    ;;
 apply)
     if [ ! -f "$MARK" ]; then
         cp -f "$HOME/.config/klassy/klassyrc" "$ST/klassyrc.saved" 2>/dev/null || : > "$ST/klassyrc.saved"
@@ -100,11 +112,7 @@ apply)
     # (saved separately: older saves had no icon theme)
     grep -q '^icons=' "$ST/kwin.saved" 2>/dev/null || echo "icons=$(kreadconfig6 --group Icons --key Theme)" >> "$ST/kwin.saved"
     # macOS-style app icons (squircles) everywhere in this session, when WhiteSur is installed
-    for i in "$MAC_ICONS" WhiteSur-dark; do
-        for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
-            [ -d "$d/$i" ] && { seticons "$i"; break 2; }
-        done
-    done
+    i=$(icon_theme) && seticons "$i"
     # macOS-looking app windows: Qt apps through Kvantum (WhiteSur), GTK 3 apps WhiteSur-Dark, libadwaita (GTK 4) apps
     # WhiteSur's CSS. Saved first (older saves had none of these), put back by "restore".
     if ! grep -q '^widget=' "$ST/kwin.saved" 2>/dev/null; then

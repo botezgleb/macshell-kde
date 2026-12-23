@@ -3558,7 +3558,12 @@ Scope {
         var p = Quickshell.iconPath(name, true);
         return p !== "" ? p : fb;
     }
-    readonly property var appList: {
+    // KDE port: filled in once the list has settled. Quickshell adds the entries one by one at start, and as a plain binding this
+    // rebuilt Spotlight's and Launchpad's whole grids for each of them (146 apps = 10 000 icons made, several seconds).
+    property var appList: []
+    Timer { id: appListT; interval: 40; running: true; onTriggered: root.appList = root.readApps() }
+    Connections { target: DesktopEntries.applications; function onValuesChanged() { appListT.restart(); } }
+    function readApps() {
         var vals = DesktopEntries.applications.values, out = [];
         for (var i = 0; i < vals.length; i++) if (!vals[i].noDisplay) out.push(vals[i]);
         out.sort(function (a, b) { return a.name.localeCompare(b.name); });

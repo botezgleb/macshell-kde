@@ -5170,7 +5170,7 @@ Scope {
     }
     Connections {
         target: DesktopEntries.applications
-        function onValuesChanged() { root.rebuild(); }
+        function onValuesChanged() { Qt.callLater(root.rebuild); }      // once for the whole batch: at start they come one by one
     }
     Timer { id: settle; interval: 350; onTriggered: root.rebuild() }
     Timer { id: pruneTimer; interval: 8200; onTriggered: root.rebuild() }

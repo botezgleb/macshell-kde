@@ -6,8 +6,6 @@ After=plasma-kwin_wayland.service plasma-ksmserver.service
 PartOf=graphical-session.target
 
 [Service]
-# macOS window look + Cmd+Tab-like switcher, this session only (undone by macshell-kde-restore-look.service)
-ExecStartPre=-%h/macshell-kde/kde/bin/macshell-kde-look apply
 # Alt+Space belongs to Spotlight here: KRunner steps aside, the bridge answers in its place
 ExecStartPre=-/usr/bin/systemctl --user stop plasma-krunner.service
 ExecStart=%h/macshell-kde/kde/bin/macshell-kde-start

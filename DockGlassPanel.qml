@@ -79,28 +79,34 @@ Item {
     Component.onCompleted: syncPos()
 
     // ── soft shadow: drawn once (only the part outside the bubble is kept) ──
+    // Canvas blurs on the CPU, about 0.4 s for a large sheet, and the desktop's six hidden sheets did that at every start. So it is
+    // drawn at a third of the size and scaled up: it is all blur anyway, and the cost goes down some 60 times.
     Canvas {
         id: shadowCv
+        readonly property real q: 3
         visible: gp.shadow
         x: -gp.sp; y: -gp.sp
-        width: gp.width + 2 * gp.sp
-        height: gp.height + 2 * gp.sp
+        width: Math.ceil((gp.width + 2 * gp.sp) / q)
+        height: Math.ceil((gp.height + 2 * gp.sp) / q)
+        scale: q; transformOrigin: Item.TopLeft
+        smooth: true
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
             if (!gp.shadow || gp.width < 2 || gp.bodyH < 2) return;
+            // the numbers are divided, not ctx.scale(): with that Qt blurs at full size first and saves nothing
             ctx.shadowColor = gp.dark ? "rgba(0,0,0,0.50)" : "rgba(0,0,0,0.26)";
-            ctx.shadowBlur = 20 * gp.k;
+            ctx.shadowBlur = 20 * gp.k / q;
             ctx.shadowOffsetX = 0;
-            ctx.shadowOffsetY = 6 * gp.k;
+            ctx.shadowOffsetY = 6 * gp.k / q;
             ctx.fillStyle = "#000000";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
+            GS.build(ctx, gp.sp / q, gp.sp / q, gp.width / q, gp.bodyH / q, gp.radius / q, gp.tailX / q, gp.tailW / q, gp.tailH / q, gp.tailTipR / q);
             ctx.fill();
             ctx.shadowColor = "rgba(0,0,0,0)";
             ctx.shadowBlur = 0;
             ctx.shadowOffsetY = 0;
             ctx.globalCompositeOperation = "destination-out";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
+            GS.build(ctx, gp.sp / q, gp.sp / q, gp.width / q, gp.bodyH / q, gp.radius / q, gp.tailX / q, gp.tailW / q, gp.tailH / q, gp.tailTipR / q);
             ctx.fill();
         }
         onWidthChanged: requestPaint()
