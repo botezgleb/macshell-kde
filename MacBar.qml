@@ -5209,7 +5209,8 @@ Scope {
             Connections { target: ui; function onPopChanged() { if (win.fsMode && ui.pop === "" && !fsAreaHover.hovered) fsHideT.restart(); } }
             Item {
                 id: fsHot
-                width: parent.width; height: win.fsMode ? 2 : 0
+                z: 1000          // above the (slid-away) bar contents: their own hover areas would swallow the pointer here
+                width: parent.width; height: win.fsMode && !win.fsShown ? 2 : 0
                 HoverHandler {
                     enabled: win.fsMode
                     onHoveredChanged: if (hovered) fsShowT.restart(); else fsShowT.stop()
