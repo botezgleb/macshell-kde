@@ -4648,10 +4648,18 @@ Scope {
         }
     }
 
+    // A pinned id with ".desktop" stripped, unless that ending is part of the id itself (Telegram is
+    // "org.telegram.desktop"; stripping it looked for "org.telegram", so the pin never showed up)
+    function pinId(v) {
+        var s = String(v);
+        if (!/\.desktop$/.test(s) || DesktopEntries.byId(s)) return s;
+        return s.replace(/\.desktop$/, "");
+    }
+
     function togglePin(item) {
         var out = [], found = false;
         for (var i = 0; i < pinned.length; i++) {
-            var id = String(pinned[i]).replace(/\.desktop$/, "");
+            var id = pinId(pinned[i]);
             if (id.toLowerCase() === item.key) { found = true; continue; }
             out.push(pinned[i]);
         }
@@ -4682,7 +4690,7 @@ Scope {
         var out = [], have = {};
         for (var v = 0; v < vis.length; v++) { out.push(vis[v].special === "apps" ? "__apps" : vis[v].entry.id); have[vis[v].key] = true; }
         for (var p = 0; p < pinned.length; p++) {
-            var id = String(pinned[p]).replace(/\.desktop$/, "");
+            var id = pinId(pinned[p]);
             if (!have[id.toLowerCase()]) out.push(pinned[p]);
         }
         pinned = out;
@@ -4780,7 +4788,7 @@ Scope {
                 if (!appsPlaced) { appsItem.pinned = true; list.push(appsItem); appsPlaced = true; }
                 continue;
             }
-            var e = DesktopEntries.byId(String(pinned[p]).replace(/\.desktop$/, ""));
+            var e = DesktopEntries.byId(pinId(pinned[p]));
             if (!e) continue;
             var ek = e.id.toLowerCase();
             if (seen[ek]) continue;
