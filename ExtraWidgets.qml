@@ -141,7 +141,7 @@ Item {
             var p = d.percentage <= 1.0 ? d.percentage * 100 : d.percentage;
             if (!(p >= 0)) continue;
             out.push({ name: d.isLaptopBattery ? I18n.tr("MacBook") : (d.model || I18n.tr("Device")), pct: Math.round(p), laptop: d.isLaptopBattery,
-                       charging: d.state === UPowerDeviceState.Charging || d.state === UPowerDeviceState.FullyCharged,
+                       charging: d.state === UPowerDeviceState.Charging || d.state === UPowerDeviceState.FullyCharged || d.state === UPowerDeviceState.PendingCharge,
                        kind: d.isLaptopBattery ? "laptop" : (/head|cloud|buds|pods|ear/i.test(d.model || "") ? "headphones" : (/mouse/i.test(d.model || "") ? "mouse" : "device")) });
         }
         out.sort(function (a, b) { return (b.laptop ? 1 : 0) - (a.laptop ? 1 : 0); });

@@ -2829,7 +2829,7 @@ Scope {
                 spacing: 10
                 readonly property var dev: UPower.displayDevice
                 readonly property real pct: dev ? Math.round(dev.percentage <= 1 ? dev.percentage * 100 : dev.percentage) : 0
-                readonly property bool charging: dev && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
+                readonly property bool charging: dev && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged || dev.state === UPowerDeviceState.PendingCharge)
                 property string profile: ""
                 Component.onCompleted: ppGet.running = true
                 Process { id: ppGet; command: ["powerprofilesctl", "get"]; stdout: StdioCollector { onStreamFinished: batPane.profile = text.trim() } }
@@ -2837,7 +2837,7 @@ Scope {
                     t: pal
                     SRow {
                         t: pal; title: I18n.tr("Battery Level")
-                        subtitle: batPane.charging ? I18n.tr("Charging") : (batPane.dev && batPane.dev.timeToEmpty > 0 ? Math.floor(batPane.dev.timeToEmpty / 3600) + " h " + Math.round(batPane.dev.timeToEmpty % 3600 / 60) + I18n.tr(" min remaining") : I18n.tr("On battery"))
+                        subtitle: batPane.dev && batPane.dev.state === UPowerDeviceState.PendingCharge ? I18n.tr("Plugged in, charging on hold") : batPane.charging ? I18n.tr("Charging") : (batPane.dev && batPane.dev.timeToEmpty > 0 ? Math.floor(batPane.dev.timeToEmpty / 3600) + " h " + Math.round(batPane.dev.timeToEmpty % 3600 / 60) + I18n.tr(" min remaining") : I18n.tr("On battery"))
                         Row {
                             spacing: 8
                             Rectangle {

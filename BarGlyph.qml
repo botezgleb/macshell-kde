@@ -66,6 +66,8 @@ Item {
                 c.beginPath();
                 c.moveTo(5, 5.7); c.lineTo(12.4, 12.3); c.lineTo(9, 15.5); c.lineTo(9, 2.5); c.lineTo(12.4, 5.7); c.lineTo(5, 12.3);
                 c.stroke();
+            } else if (gl.kind === "bolt") {          // the battery's, measured on a Mac
+                c.beginPath(); c.moveTo(11.1, 2.4); c.lineTo(4.8, 9.7); c.lineTo(8.7, 9.7); c.lineTo(7.1, 15.6); c.lineTo(13.4, 8.2); c.lineTo(9.6, 8.2); c.closePath(); c.fill(); c.lineWidth = 0.9; c.stroke();
             } else if (gl.kind === "bell") {
                 c.beginPath();
                 c.moveTo(3.2, 13.1);

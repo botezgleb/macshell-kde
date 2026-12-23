@@ -463,6 +463,7 @@ var strings = {
     "Wi-Fi Settings…": "Ajustes de Wi-Fi…",
     "Known Networks & Other Networks": "Redes conocidas y otras",
     "Networks": "Redes",
+    "Plugged in, charging on hold": "Conectado, carga en pausa",
     "Known Network": "Red conocida",
     "Known Networks": "Redes conocidas",
     "Other Networks": "Otras redes",

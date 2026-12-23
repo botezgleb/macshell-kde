@@ -464,6 +464,7 @@ var strings = {
     "Wi-Fi Settings…": "Настройки Wi-Fi…",
     "Known Networks & Other Networks": "Известные и другие сети",
     "Networks": "Сети",
+    "Plugged in, charging on hold": "Подключено, зарядка приостановлена",
     "Known Network": "Известная сеть",
     "Known Networks": "Известные сети",
     "Other Networks": "Другие сети",

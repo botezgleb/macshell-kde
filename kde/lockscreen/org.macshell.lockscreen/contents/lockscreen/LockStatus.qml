@@ -45,26 +45,35 @@ Row {
     Item {      // the filled part is white and the number is cut out of it, as in the menu bar
         visible: battery.hasInternalBatteries
         anchors.verticalCenter: parent.verticalCenter
-        width: 29 * st.u; height: 14 * st.u
+        width: shell.width + 2.6 * st.u; height: 14 * st.u
         readonly property bool low: battery.percent <= 20 && !battery.pluggedIn
         Rectangle {
             id: shell
-            width: 26.5 * st.u; height: parent.height; radius: 4.4 * st.u
+            width: (battery.pluggedIn && battery.percent > 99 ? 33 : 26.5) * st.u; height: parent.height; radius: 4.4 * st.u
             color: Qt.rgba(1, 1, 1, 0.45); clip: true
             Rectangle {
                 width: parent.width * Math.max(0.12, Math.min(1, battery.percent / 100)); height: parent.height
                 topLeftRadius: shell.radius; bottomLeftRadius: shell.radius
                 topRightRadius: battery.percent > 96 ? shell.radius : 0; bottomRightRadius: topRightRadius
-                color: battery.pluggedIn ? "#34C759" : (parent.parent.low ? "#FF453A" : "white")
+                color: parent.parent.low ? "#FF453A" : "white"
             }
-            Text {
-                anchors.centerIn: parent
+            Row {
+              anchors.centerIn: parent
+              spacing: 0
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
                 text: battery.percent
-                color: battery.pluggedIn || shell.parent.low ? "white" : Qt.rgba(0.10, 0.16, 0.28, 0.95)
-                font.family: st.fam; font.pixelSize: 11 * st.u; font.weight: Font.Bold
+                color: shell.parent.low ? "white" : Qt.rgba(0.10, 0.16, 0.28, 0.95)
+                font.family: st.fam; font.pixelSize: 11.5 * st.u; font.weight: Font.DemiBold; font.letterSpacing: -0.2 * st.u
+              }
+              Item {      // on the charger: the bolt after the number
+                visible: battery.pluggedIn
+                width: 7 * st.u; height: 14 * st.u; anchors.verticalCenter: parent.verticalCenter
+                LockGlyph { anchors.centerIn: parent; width: 2 * Math.round(6 * st.u); height: width; kind: "bolt"; color: Qt.rgba(0.10, 0.16, 0.28, 0.95) }
+              }
             }
         }
-        Rectangle { anchors { left: shell.right; leftMargin: 1 * st.u; verticalCenter: parent.verticalCenter } width: 1.6 * st.u; height: 5 * st.u; radius: width / 2; color: Qt.rgba(1, 1, 1, 0.6) }
+        Rectangle { anchors { left: shell.right; leftMargin: 1 * st.u; verticalCenter: parent.verticalCenter } width: 2 * st.u; height: 5 * st.u; topRightRadius: width; bottomRightRadius: width; color: Qt.rgba(1, 1, 1, 0.6) }
     }
 
     Loader { source: "LockWifi.qml"; anchors.verticalCenter: parent.verticalCenter; onLoaded: { item.width = Qt.binding(() => 2 * Math.round(9.5 * st.u)); item.height = Qt.binding(() => item.width); } }

@@ -2542,8 +2542,10 @@ Scope {
         var p = bat.percentage;
         return Math.round(p <= 1.0 ? p * 100 : p);
     }
+    // plugged in: also when the laptop holds the battery at its charge limit ("pending charge")
     readonly property bool charging: hasBattery && (bat.state === UPowerDeviceState.Charging
-                                                     || bat.state === UPowerDeviceState.FullyCharged)
+                                                     || bat.state === UPowerDeviceState.FullyCharged
+                                                     || bat.state === UPowerDeviceState.PendingCharge)
 
     // media
     readonly property var player: {
@@ -6481,12 +6483,12 @@ Scope {
                                 id: batRow
                                 anchors.centerIn: parent
                                 readonly property bool pct: root.showBatteryPercent
-                                readonly property color level: root.charging ? "#30D158" : (root.batPct <= 15 ? "#FF453A" : bpal.fg)
+                                readonly property color level: root.batPct <= 15 && !root.charging ? "#FF453A" : bpal.fg
                                 readonly property color ink: bpal.dark ? "#1D1D1F" : "#FFFFFF"
                                 width: bbody.width + 3; height: 12
                                 Rectangle {
                                     id: bbody
-                                    width: batRow.pct ? (root.charging ? 31 : 23) : 22; height: 12; radius: batRow.pct ? 4 : 3.5
+                                    width: batRow.pct ? (root.charging && root.batPct > 99 ? 29 : 23) : 22; height: 12; radius: batRow.pct ? 4 : 3.5
                                     color: batRow.pct ? Qt.alpha(bpal.fg, 0.5) : "transparent"
                                     border.width: batRow.pct ? 0 : 1
                                     border.color: bpal.fg2
@@ -6513,17 +6515,16 @@ Scope {
                                             text: root.batPct
                                             color: batRow.ink
                                             font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+                                            font.letterSpacing: root.charging ? -0.3 : 0
                                         }
-                                        Glyph {
+                                        Item {      // macOS: the bolt stands right after the number, dark like it
                                             visible: root.charging
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 9; height: 9
-                                            kind: "bolt"
-                                            color: batRow.ink
+                                            width: batRow.pct ? 6 : 10; height: parent.height
+                                            BarGlyph { anchors.centerIn: parent; width: 10; height: 10; kind: "bolt"; color: batRow.ink }
                                         }
                                     }
                                 }
-                                Rectangle { x: bbody.width + 1; y: 4; width: 2; height: 4; radius: 1; color: bpal.fg2 }
+                                Rectangle { x: bbody.width + 1; y: 4; width: 2; height: 4; topRightRadius: 2; bottomRightRadius: 2; color: bpal.fg2 }
                             }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("cc", 0) }
                         }
