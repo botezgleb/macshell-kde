@@ -4717,6 +4717,12 @@ Scope {
         rebuild();
     }
 
+    // KDE port: the Dock key of a window's app
+    function kdeKeyOf(addr) {
+        var o = hub && hub.kwin ? hub.kwin._objs[addr] : null;
+        return o ? keyOf(appOf(o)) : "";
+    }
+
     function menuFor(item) {
         var m = [];
         if (item.kind === "win") {
@@ -5154,6 +5160,13 @@ Scope {
             WlrLayershell.layer: WlrLayer.Top
 
             mask: Region { item: maskItem }
+
+            // KDE port: where the Genie effect takes minimized windows (see KdeGenie.qml)
+            Loader {
+                anchors.fill: parent
+                active: root.onKde
+                Component.onCompleted: if (root.onKde) setSource("KdeGenie.qml", { root: root, refLeft: Qt.binding(() => ui.refLeft) })
+            }
 
             // the lifted item lives in its own full-screen, click-through overlay so it can go anywhere on the screen
             // (the Dock's own surface only covers the bottom of the screen — it used to be cut off half way up)

@@ -871,11 +871,25 @@ def main():
     dbus.mainloop.glib.threads_init()    # GlassShots answers from a worker thread
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
+    # The shell's hot reload starts the new bridge while the old one still runs: taking the name makes the old one leave. Wait for
+    # that before loading our script and taking plasmashell's / KRunner's names, or it would unload OUR script on its way out
+    # (then the Dock and the menu bar got no window changes any more).
+    old = bus.get_name_owner(BUS_NAME) if bus.name_has_owner(BUS_NAME) else None
     br = Bridge(bus)
+    if old and old != bus.get_unique_name():
+        for _ in range(60):
+            if not bus.name_has_owner(old):
+                break
+            time.sleep(0.05)
     loop = GLib.MainLoop()
 
     def quit_(*_):
-        br.stop()
+        try:
+            mine = bus.get_name_owner(BUS_NAME) == bus.get_unique_name()
+        except dbus.DBusException:
+            mine = True
+        if mine:            # a newer bridge took over: the KWin script is its own now
+            br.stop()
         loop.quit()
     bus.add_signal_receiver(lambda name: quit_() if name == BUS_NAME else None,
                             signal_name="NameLost", dbus_interface="org.freedesktop.DBus")
