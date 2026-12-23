@@ -6247,7 +6247,7 @@ Scope {
                             delegate: Item {
                                 id: tray
                                 required property var modelData
-                                width: 26; height: 28
+                                width: 32; height: 28       // every status cell = the width of its drawing + 16, so the gaps are equal
                                 Rectangle {
                                     anchors.centerIn: parent
                                     width: parent.width - 2
@@ -6296,7 +6296,7 @@ Scope {
                         Item {
                             id: volBtn
                             visible: root.barWidgetEnabled("volume")
-                            width: root.barWidgetEnabled("volume") ? 28 : 0; height: 28
+                            width: root.barWidgetEnabled("volume") ? 32 : 0; height: 28
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
@@ -6313,7 +6313,7 @@ Scope {
                         Item {
                             id: kbBtn
                             visible: root.barWidgetEnabled("keyboard") && root.kbLayouts.length !== 1
-                            width: root.barWidgetEnabled("keyboard") && root.kbLayouts.length !== 1 ? 34 : 0; height: 28
+                            width: root.barWidgetEnabled("keyboard") && root.kbLayouts.length !== 1 ? 38 : 0; height: 28
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
@@ -6325,7 +6325,8 @@ Scope {
                                 width: 22; height: 16; radius: 5
                                 color: bpal.fg
                                 Text {
-                                    anchors.centerIn: parent
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 12 - baselineOffset      // the 8 px capitals exactly in the middle (centring the line box puts them too high)
                                     text: root.keyboardLayout === "RU" ? "РУ" : root.keyboardLayout     // in Cyrillic, as macOS writes it
                                     color: bpal.dark ? "#1D1D1F" : "#FFFFFF"
                                     font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
@@ -6346,7 +6347,7 @@ Scope {
                         // battery
                         Item {
                             visible: root.hasBattery
-                            width: root.hasBattery ? batRow.width + 14 : 0; height: 28
+                            width: root.hasBattery ? batRow.width + 16 : 0; height: 28
                             // KDE port: as on macOS the percentage is written inside the battery (a filled pill, the used-up part
                             // dimmed); without the percentage it is the plain outlined battery
                             Item {
@@ -6377,10 +6378,11 @@ Scope {
                                         color: batRow.level
                                     }
                                     Row {
-                                        anchors.centerIn: parent
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        height: parent.height
                                         Text {
                                             visible: batRow.pct
-                                            anchors.verticalCenter: parent.verticalCenter
+                                            y: 10 - baselineOffset      // as on the badge
                                             text: root.batPct
                                             color: batRow.ink
                                             font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
@@ -6421,20 +6423,20 @@ Scope {
                         Item {
                             id: wifiBtn
                             visible: root.barWidgetEnabled("wifi")
-                            width: root.barWidgetEnabled("wifi") ? 28 : 0; height: 28
+                            width: root.barWidgetEnabled("wifi") ? 32 : 0; height: 28
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: parent.width - 2; height: parent.height - 6; radius: 6
                                 color: ui.pop === "wifi" ? bpal.hover : "transparent"
                             }
                             Glyph { visible: root.showEthernet; weight: root.barIconWeight; anchors.centerIn: parent; width: 18; height: 18; kind: "ethernet"; color: bpal.fg }
-                            BarGlyph { visible: !root.showEthernet; anchors.centerIn: parent; kind: "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn; color: root.wifiOn ? bpal.fg : bpal.fg2 }
+                            BarGlyph { visible: !root.showEthernet; anchors.centerIn: parent; anchors.verticalCenterOffset: -1; kind: "wifi"; level: root.wifiOn ? (root.wifiLevel || 1) : 3; flag: !root.wifiOn; color: root.wifiOn ? bpal.fg : bpal.fg2 }
                             MouseArea { anchors.fill: parent; onClicked: ui.openPop("wifi", wifiBtn.mapToItem(ui, 0, 0).x) }
                         }
                         // search
                         Item {
                             visible: root.showSearch
-                            width: root.showSearch ? 28 : 0; height: 28
+                            width: root.showSearch ? 30 : 0; height: 28
                             BarGlyph { anchors.centerIn: parent; kind: "search"; color: bpal.fg }
                             MouseArea { anchors.fill: parent; onClicked: { if (root.launcher !== "") { ui.pop = ""; root.search(); } else ui.openPop("spot", 0); } }
                         }
