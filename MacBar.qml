@@ -4575,6 +4575,8 @@ Scope {
         if (!app) return "";
         var e = null;
         try { e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(app) : null; } catch (err) { e = null; }
+        // "Telegram Desktop" calls itself just "Telegram" in its launcher
+        if (!e && / desktop$/i.test(app)) { try { e = DesktopEntries.heuristicLookup(app.replace(/ desktop$/i, "")); } catch (err2) { e = null; } }
         var nm = (e && e.icon) ? e.icon : app.toLowerCase();
         return Quickshell.iconPath(nm, true) || "";
     }

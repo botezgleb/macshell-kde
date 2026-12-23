@@ -11,6 +11,7 @@ import QtQml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 
 import org.kde.plasma.components as PlasmaComponents3
@@ -261,68 +262,68 @@ Item {
             }
         }
 
-        DropShadow {
-            id: clockShadow
-            anchors.fill: clock
-            source: clock
-            visible: !lockScreenUi.softwareRendering
-            radius: 18
-            verticalOffset: 0.8
-            samples: 15
-            spread: 0.2
-            color : Qt.rgba(0, 0, 0, 0.35)
-            opacity: 1
-            Behavior on opacity {
-                OpacityAnimator {
-                    duration: Kirigami.Units.veryLongDuration * 2
-                    easing.type: Easing.InOutQuad
-                }
-            }
+        // MacShell: MacLock's look (0-ss/MacShell) inside KDE's own greeter, which keeps doing the locking and the password.
+        // "u" = one pixel of a 1080p-high screen, as in MacLock
+        readonly property real u: height / 1080
+        FontLoader { id: macFont; source: Qt.resolvedUrl("OpenRunde-Semibold.otf") }
+        readonly property string fam: macFont.status === FontLoader.Ready ? macFont.name : "Inter"
+        LockData { id: lockData }
+
+        // the blurred album cover takes the wallpaper's place while the cover is big
+        Item {
+            id: artBack
+            anchors.fill: parent
+            visible: opacity > 0.002
+            opacity: mediaLoader.item ? mediaLoader.item.artT : 0
+            Image { id: artBackImg; anchors.fill: parent; visible: false; asynchronous: true; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(400, 400); source: mediaLoader.item ? mediaLoader.item.art : "" }
+            MultiEffect { anchors.fill: parent; source: artBackImg; blurEnabled: true; blur: 1; blurMax: 64; blurMultiplier: 1.5; autoPaddingEnabled: false }
+            Rectangle { anchors.fill: parent; color: "black"; opacity: lockScreenRoot.uiVisible ? 0.28 : 0.5; Behavior on opacity { NumberAnimation { duration: 1000 } } }
+        }
+        // what the glass refracts: the wallpaper (or that cover), half size and softly blurred
+        Item {
+            id: scene
+            width: lockScreenRoot.width; height: lockScreenRoot.height
+            visible: false
+            ShaderEffectSource { anchors.fill: parent; sourceItem: wallpaper }
+            MultiEffect { anchors.fill: parent; source: artBackImg; opacity: artBack.opacity; blurEnabled: true; blur: 1; blurMax: 64; blurMultiplier: 1.5; autoPaddingEnabled: false }
+        }
+        ShaderEffectSource { id: sceneTex; sourceItem: scene; visible: false; textureSize: Qt.size(Math.max(1, Math.round(lockScreenRoot.width / 2)), Math.max(1, Math.round(lockScreenRoot.height / 2))) }
+        MultiEffect { id: sceneBlur; source: sceneTex; width: sceneTex.textureSize.width; height: sceneTex.textureSize.height; blurEnabled: true; blurMax: 32; blur: 0.35; autoPaddingEnabled: false; visible: false }
+        ShaderEffectSource { id: glassTex; sourceItem: sceneBlur; mipmap: true; visible: false }
+
+        LockClock {
+            id: clock
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(lockScreenRoot.height * (0.075 - 0.025 * squash))
+            frame: lockScreenRoot; glassTex: glassTex
+            cfg: lockData.clockCfg; u: lockScreenRoot.u; fam: lockScreenRoot.fam
+            squash: mediaLoader.item ? mediaLoader.item.artT : 0
+            pointer: lockScreenRoot.uiVisible ? Qt.point(lockScreenRoot.mouseX, lockScreenRoot.mouseY) : Qt.point(-1, -1)
         }
 
-        // MacShell: macOS lock screen clock (date line over a large time, near the top, always visible)
-        FontLoader { id: macFont; source: Qt.resolvedUrl("OpenRunde-Semibold.otf") }
-        Column {
-            id: clock
-            property Item shadow: clockShadow
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(lockScreenRoot.height * 0.07)
-            spacing: -Math.round(lockScreenRoot.height * 0.012)
-            property date now: new Date()
-            Timer { interval: 1000; running: true; repeat: true; onTriggered: clock.now = new Date() }
-            readonly property string fam: macFont.status === FontLoader.Ready ? macFont.name : "Inter"
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.locale().toString(clock.now, "dddd, d MMMM")
-                color: Qt.rgba(1, 1, 1, 0.92)
-                font.family: clock.fam
-                font.pixelSize: Math.round(lockScreenRoot.height * 0.027)
-                font.weight: Font.DemiBold
+        // battery, top right as in the menu bar
+        MacBattery.BatteryControlModel { id: macBattery }
+        Row {
+            anchors { right: parent.right; top: parent.top; rightMargin: 20 * lockScreenRoot.u; topMargin: 14 * lockScreenRoot.u }
+            visible: macBattery.hasInternalBatteries
+            spacing: 7 * lockScreenRoot.u
+            opacity: 0.9
+            Text { anchors.verticalCenter: parent.verticalCenter; text: (macBattery.pluggedIn ? "⚡︎ " : "") + macBattery.percent + "%"; color: "white"; font.family: lockScreenRoot.fam; font.pixelSize: 14 * lockScreenRoot.u; font.weight: Font.DemiBold }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 25 * lockScreenRoot.u; height: 13 * lockScreenRoot.u; radius: 4 * lockScreenRoot.u
+                color: "transparent"; border.width: Math.max(1, 1.2 * lockScreenRoot.u); border.color: Qt.rgba(1, 1, 1, 0.6)
+                Rectangle { x: 2.4 * lockScreenRoot.u; y: x; height: parent.height - 2 * x; width: Math.max(height * 0.4, (parent.width - 2 * x) * macBattery.percent / 100); radius: 2 * lockScreenRoot.u; color: macBattery.pluggedIn ? "#34C759" : (macBattery.percent <= 20 ? "#FF453A" : "white") }
+                Rectangle { anchors { left: parent.right; leftMargin: 1; verticalCenter: parent.verticalCenter } width: 2 * lockScreenRoot.u; height: 5 * lockScreenRoot.u; radius: width / 2; color: Qt.rgba(1, 1, 1, 0.6) }
             }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: Qt.formatTime(clock.now, "H:mm")
-                color: Qt.rgba(1, 1, 1, 0.88)
-                font.family: clock.fam
-                font.pixelSize: Math.round(lockScreenRoot.height * 0.155)
-                font.weight: Font.DemiBold
-            }
-            // battery (laptops): "82%" or "82% · Charging" / "Charged"
-            MacBattery.BatteryControlModel { id: macBattery }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: macBattery.hasInternalBatteries
-                topPadding: Math.round(lockScreenRoot.height * 0.02)
-                text: {
-                    const p = macBattery.percent + "%";
-                    if (!macBattery.pluggedIn) return p;
-                    return macBattery.percent >= 100 ? p + "  ·  Charged" : p + "  ·  Charging";
-                }
-                color: Qt.rgba(1, 1, 1, 0.72)
-                font.family: clock.fam
-                font.pixelSize: Math.round(lockScreenRoot.height * 0.017)
-                font.weight: Font.DemiBold
-            }
+        }
+        LockNotifications {
+            anchors { right: parent.right; rightMargin: 18 * lockScreenRoot.u }
+            y: 48 * lockScreenRoot.u
+            width: 340 * lockScreenRoot.u
+            frame: lockScreenRoot; glassTex: glassTex; u: lockScreenRoot.u; fam: lockScreenRoot.fam
+            notifs: lockData.notifs
+            onActivated: { lockScreenRoot.uiVisible = true; mainBlock.mainPasswordBox.forceActiveFocus(); }
         }
 
         ListModel {
@@ -356,7 +357,7 @@ Item {
                 left: parent.left
                 right: parent.right
             }
-            y: Math.round(lockScreenRoot.height * 0.27)   // MacShell: the user and password sit low on the screen
+            y: Math.round(lockScreenRoot.height * 0.335)   // MacShell: the user and password sit low on the screen
             height: lockScreenRoot.height + Kirigami.Units.gridUnit * 3
             focus: true //StackView is an implicit focus scope, so we need to give this focus so the item inside will have it
 
@@ -483,15 +484,21 @@ Item {
                         visible: sessionManagement.canSwitchUser
                     }
                 ]
-
-                Loader {
-                    Layout.topMargin: Kirigami.Units.smallSpacing // some distance to the password field
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: item ? item.implicitHeight : 0
-                    active: config.showMediaControls
-                    source: "MediaControls.qml"
-                }
             }
+        }
+
+        Loader {
+            id: mediaLoader
+            z: 1
+            active: config.showMediaControls
+            source: "MediaControls.qml"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: clock.y + clock.height + 16 * lockScreenRoot.u
+            onLoaded: {
+                item.frame = lockScreenRoot; item.glassTex = glassTex;
+                item.u = Qt.binding(() => lockScreenRoot.u); item.fam = Qt.binding(() => lockScreenRoot.fam);
+            }
+            Connections { target: mediaLoader.item; function onUsed() { lockScreenRoot.uiVisible = true; fadeoutTimer.restart(); } }
         }
 
         Loader {
@@ -579,7 +586,6 @@ Item {
                 Layout.fillWidth: true
             }
 
-            Battery {}
         }
     }
 }

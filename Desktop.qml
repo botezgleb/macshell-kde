@@ -957,6 +957,12 @@ Scope {
                         m.push({ t: "sep" }); m.push({ t: "New Folder", k: "newfolder" });
                         return m;
                     }
+                    // KDE port: another desktop or another window takes over: the menu goes, as on macOS
+                    Connections {
+                        target: dctx.open && root.hub && root.hub.kwin ? root.hub.kwin : null
+                        function onDesktopChanged() { dctx.item = undefined; }
+                        function onActiveAddrChanged() { if (root.hub.kwin.activeAddr !== "") dctx.item = undefined; }
+                    }
                     function show(it, mx, my) {
                         menuModel = buildModel(it);
                         placed = false;

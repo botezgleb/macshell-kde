@@ -131,6 +131,13 @@ SessionManagementScreen {
             Layout.preferredWidth: loginButton.Layout.preferredHeight
 
             icon.name: LayoutMirroring.enabled ? "go-previous" : "go-next"
+            // MacShell: a round glass button, like the field's own pill
+            background: Rectangle {
+                radius: height / 2
+                color: Qt.rgba(1, 1, 1, loginButton.pressed ? 0.38 : (loginButton.hovered || loginButton.visualFocus ? 0.3 : 0.18))
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.22)
+            }
 
             onClicked: sessionManager.startLogin()
             Keys.onEnterPressed: clicked()
