@@ -17,20 +17,20 @@ Canvas {
         var w = width, h = height;
         if (w <= 0 || h <= 0) return;
         c.lineCap = "round";
-        c.lineWidth = Math.max(1.1, w * 0.095);
+        c.lineWidth = Math.max(1.4, w * 0.12);
         if (kind === "×") {
-            c.strokeStyle = Qt.rgba(0.30, 0.0, 0.0, 0.85);
+            c.strokeStyle = Qt.rgba(0.25, 0.0, 0.0, 1);
             c.beginPath();
             c.moveTo(w * 0.32, h * 0.32); c.lineTo(w * 0.68, h * 0.68);
             c.moveTo(w * 0.68, h * 0.32); c.lineTo(w * 0.32, h * 0.68);
             c.stroke();
         } else if (kind === "−") {
-            c.strokeStyle = Qt.rgba(0.60, 0.34, 0.0, 0.9);
+            c.strokeStyle = Qt.rgba(0.29, 0.165, 0.0, 1);
             c.beginPath();
             c.moveTo(w * 0.27, h * 0.5); c.lineTo(w * 0.73, h * 0.5);
             c.stroke();
         } else if (kind === "↙") {          // exit full screen: the two triangles point in, toward the centre
-            c.fillStyle = Qt.rgba(0.0, 0.40, 0.0, 0.9);
+            c.fillStyle = Qt.rgba(0.0, 0.22, 0.03, 1);
             c.beginPath();
             c.moveTo(w * 0.53, h * 0.47); c.lineTo(w * 0.53, h * 0.20); c.lineTo(w * 0.80, h * 0.47);
             c.closePath(); c.fill();
@@ -38,7 +38,7 @@ Canvas {
             c.moveTo(w * 0.47, h * 0.53); c.lineTo(w * 0.47, h * 0.80); c.lineTo(w * 0.20, h * 0.53);
             c.closePath(); c.fill();
         } else {
-            c.fillStyle = Qt.rgba(0.0, 0.40, 0.0, 0.9);
+            c.fillStyle = Qt.rgba(0.0, 0.22, 0.03, 1);
             c.beginPath();                 // top right, pointing up and out
             c.moveTo(w * 0.43, h * 0.28); c.lineTo(w * 0.72, h * 0.28); c.lineTo(w * 0.72, h * 0.57);
             c.closePath(); c.fill();

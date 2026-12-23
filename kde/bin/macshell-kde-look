@@ -57,6 +57,31 @@ dolphin_finder() {
     fi
 }
 
+# Firefox draws its own window buttons: ours come as a userChrome.css in the default profile(s). A userChrome.css or
+# user.js line of the user's own is never touched; Firefox reads both when it starts
+FF_PREF='user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // macshell-kde'
+ff_profiles() {
+    for b in "$HOME/.mozilla/firefox" "$HOME/.config/mozilla/firefox"; do
+        [ -f "$b/installs.ini" ] && sed -n 's/^Default=//p' "$b/installs.ini" | while read -r p; do [ -d "$b/$p" ] && echo "$b/$p"; done
+    done
+}
+ff_apply() {
+    ff_profiles | while read -r p; do
+        c="$p/chrome/userChrome.css"
+        [ -f "$c" ] && ! grep -q 'MacShell KDE port' "$c" && continue
+        mkdir -p "$p/chrome"
+        cp -f "$(dirname "$(readlink -f "$0")")/../look/firefox-userChrome.css" "$c"
+        grep -qF 'macshell-kde' "$p/user.js" 2>/dev/null || echo "$FF_PREF" >> "$p/user.js"
+    done
+}
+ff_restore() {
+    ff_profiles | while read -r p; do
+        c="$p/chrome/userChrome.css"
+        grep -q 'MacShell KDE port' "$c" 2>/dev/null && rm -f "$c" && { rmdir "$p/chrome" 2>/dev/null || true; }
+        [ -f "$p/user.js" ] && sed -i '/macshell-kde$/d' "$p/user.js" && [ ! -s "$p/user.js" ] && rm -f "$p/user.js"
+    done
+}
+
 case "${1:-}" in
 apply)
     if [ ! -f "$MARK" ]; then
@@ -117,6 +142,12 @@ apply)
         printf '@import url("file://%s/.themes/WhiteSur-Dark/gtk-4.0/gtk-dark.css");\n@import url("file://%s");\n' \
             "$HOME" "$(cd "$(dirname "$0")/../look" && pwd)/gtk4-macshell.css" > "$HOME/.config/gtk-4.0/gtk.css"
     fi
+    # GTK 3 apps, and Chrome when it uses the GTK theme: our window buttons
+    if [ -d "$HOME/.themes/WhiteSur-Dark" ] && [ -f "$HOME/.config/gtk-3.0/gtk.css" ] && ! grep -q gtk3-macshell.css "$HOME/.config/gtk-3.0/gtk.css"; then
+        { printf '@import url("file://%s");\n' "$(cd "$(dirname "$0")/../look" && pwd)/gtk3-macshell.css"; cat "$HOME/.config/gtk-3.0/gtk.css"; } > "$ST/gtk3.css.new" &&
+            cat "$ST/gtk3.css.new" > "$HOME/.config/gtk-3.0/gtk.css"
+        rm -f "$ST/gtk3.css.new"
+    fi
     for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
         [ -f "$f" ] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$(kreadconfig6 --group Icons --key Theme)/" "$f"
     done
@@ -148,8 +179,26 @@ apply)
     # the values above only count with these on (the preset turns them off)
     kwriteconfig6 --file klassy/klassyrc --group TitleBarOpacity --key OverrideTitleBarOpacityActive true
     kwriteconfig6 --file klassy/klassyrc --group TitleBarOpacity --key OverrideTitleBarOpacityInactive true
-    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonBackgroundColorsInactive TitleBarText
-    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonBackgroundOpacityInactive 30
+    # the three lights keep their colours in background windows too, all in one palette (kde/look/buttons has the same one
+    # for GTK), with a dark bold symbol while the pointer is over them
+    kbtn() {   # button, colour, pressed colour, symbol colour (r,g,b)
+        for a in Active Inactive; do
+            kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key "ButtonOverrideColors$a$1" \
+                "{\"BackgroundNormal\":[$2],\"BackgroundHover\":[$2],\"BackgroundPress\":[$3],\"IconNormal\":[$4],\"IconHover\":[$4],\"IconPress\":[$4],\"OutlineNormal\":[10,0,0,0],\"OutlineHover\":[10,0,0,0],\"OutlinePress\":[10,0,0,0]}"
+        done
+    }
+    kbtn Close 255,95,87 198,74,67 64,0,0
+    kbtn Minimize 254,188,46 198,146,35 74,42,0
+    kbtn Maximize 40,200,64 31,156,49 0,56,8
+    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonBackgroundOpacityInactive 100
+    kwriteconfig6 --file klassy/klassyrc --group ButtonColors --key ButtonOverrideColorsLockStatesInactive '["OutlineNormal","OutlineHover","OutlinePress"]'
+    # 14 px lights like GTK's and macOS's, the two-triangle symbol on the green one
+    kwriteconfig6 --file klassy/klassyrc --group Windeco --key IconSize Small
+    kwriteconfig6 --file klassy/klassyrc --group Windeco --key ButtonIconStyle Ark
+    kwriteconfig6 --file klassy/klassyrc --group Windeco --key BoldButtonIcons Bold
+    kwriteconfig6 --file klassy/klassyrc --group ButtonSizing --key ButtonSpacingLeft 8
+    kwriteconfig6 --file klassy/klassyrc --group TitleBarSpacing --key TitleBarTopMargin 8
+    kwriteconfig6 --file klassy/klassyrc --group TitleBarSpacing --key TitleBarBottomMargin 8
     # KWin keeps Klassy's settings in memory: tell the running decoration to read them again
     dbus-send --session --type=signal /KlassyDecoration org.kde.Klassy.Style.reparseConfiguration 2>/dev/null || true
     kwset org.kde.kdecoration2 library org.kde.klassy
@@ -180,6 +229,10 @@ apply)
     rc SecondOutlineThickness 0; rc InactiveSecondOutlineThickness 0
     rc OuterOutlineThickness 1; rc OuterOutlineColor 0,0,0;   rc ActiveOuterOutlineUseCustom true; rc ActiveOuterOutlineUsePalette false; rc ActiveOuterOutlineAlpha 120
     rc InactiveOuterOutlineThickness 1; rc InactiveOuterOutlineColor 0,0,0; rc InactiveOuterOutlineUseCustom true; rc InactiveOuterOutlineUsePalette false; rc InactiveOuterOutlineAlpha 90
+    # round corners on every window, zoomed ones too; only full screen is square
+    rc DisableRoundMaximize false; rc DisableRoundTile false; rc DisableRoundFullScreen true
+    rc DisableOutlineMaximize false; rc DisableOutlineTile false; rc DisableOutlineFullScreen true
+    rc Size 12; rc InactiveCornerRadius 12
     qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners >/dev/null 2>&1 || true
     # "always on" lock screen: the screen stays on while locked (dimmed wallpaper + clock, see the lock screen package):
     # on AC it never turns off by itself, on battery it turns off after 10 minutes locked
@@ -220,11 +273,14 @@ apply)
     kwriteconfig6 --file kwinrc --group Plugins --key squashEnabled false
     kwriteconfig6 --file kwinrc --group Plugins --key magiclampEnabled true
     dolphin_finder
+    ff_apply
     # no screen zoom (KDE's Zoom effect went off on touchpad gestures)
     grep -q '^zoom=' "$ST/kwin.saved" 2>/dev/null || echo "zoom=$(kreadconfig6 --file kwinrc --group Plugins --key zoomEnabled)" >> "$ST/kwin.saved"
     kwriteconfig6 --file kwinrc --group Plugins --key zoomEnabled false
     qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect zoom >/dev/null 2>&1 || true
     reconfigure
+    # Klassy caches its button colours apart from its settings
+    dbus-send --session --type=signal /KlassyDecoration org.kde.Klassy.Style.updateDecorationColorCache 2>/dev/null || true
     ;;
 restore)
     # brightness keys back to PowerDevil (the MacShell session's bridge took them for its smooth fade)
@@ -256,7 +312,9 @@ PY
              InactiveOutlineThickness InactiveOutlineColor InactiveOutlineUseCustom InactiveOutlineUsePalette InactiveOutlineAlpha \
              SecondOutlineThickness InactiveSecondOutlineThickness OuterOutlineThickness OuterOutlineColor ActiveOuterOutlineUseCustom \
              ActiveOuterOutlineUsePalette ActiveOuterOutlineAlpha InactiveOuterOutlineThickness InactiveOuterOutlineColor \
-             InactiveOuterOutlineUseCustom InactiveOuterOutlineUsePalette InactiveOuterOutlineAlpha; do
+             InactiveOuterOutlineUseCustom InactiveOuterOutlineUsePalette InactiveOuterOutlineAlpha \
+             DisableRoundMaximize DisableRoundTile DisableRoundFullScreen DisableOutlineMaximize DisableOutlineTile \
+             DisableOutlineFullScreen Size InactiveCornerRadius; do
         kwriteconfig6 --file kwinrc --group Round-Corners --key "$k" --delete
     done
     for d in systemsettings org.kde.kinfocenter; do
@@ -267,6 +325,7 @@ PY
         a=$(get acwp); [ -n "$a" ] && kwriteconfig6 --group General --key accentColorFromWallpaper "$a" || kwriteconfig6 --group General --key accentColorFromWallpaper --delete
         a=$(get accol); [ -n "$a" ] && kwriteconfig6 --group General --key AccentColor "$a" || kwriteconfig6 --group General --key AccentColor --delete
     fi
+    sed -i '/gtk3-macshell\.css/d' "$HOME/.config/gtk-3.0/gtk.css" 2>/dev/null || true
     grep -q '^icons=' "$ST/kwin.saved" && seticons "$(get icons)"
     i=$(kreadconfig6 --group Icons --key Theme); [ -n "$i" ] || i=breeze
     for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
@@ -304,10 +363,12 @@ PY
     fi
     kwriteconfig6 --file kwinrc --group Plugins --key macshell_missioncontrolEnabled false
     dolphin_restore
+    ff_restore
     if grep -q '^overview=' "$ST/kwin.saved"; then
         o=$(get overview); [ -n "$o" ] && kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled "$o" || kwriteconfig6 --file kwinrc --group Plugins --key overviewEnabled --delete
     fi
     reconfigure
+    dbus-send --session --type=signal /KlassyDecoration org.kde.Klassy.Style.updateDecorationColorCache 2>/dev/null || true
     ;;
 *)
     echo "usage: $0 apply|restore" >&2; exit 2 ;;

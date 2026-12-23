@@ -25,3 +25,25 @@ window.csd {
 window.csd:backdrop {
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.20), 0 10px 26px rgba(0, 0, 0, 0.26);
 }
+
+/* Window buttons: the same three colours as everywhere else, also in windows in the background, with clear symbols on hover */
+headerbar windowcontrols button.close { background-image: url("buttons/close.svg"); }
+headerbar windowcontrols button.close:backdrop { background-image: url("buttons/close.svg"); }
+headerbar windowcontrols button.close:hover { background-image: url("buttons/close-hover.svg"); }
+headerbar windowcontrols button.close:backdrop:hover { background-image: url("buttons/close-hover.svg"); }
+headerbar windowcontrols button.close:active { background-image: url("buttons/close-active.svg"); }
+headerbar windowcontrols button.minimize { background-image: url("buttons/minimize.svg"); }
+headerbar windowcontrols button.minimize:backdrop { background-image: url("buttons/minimize.svg"); }
+headerbar windowcontrols button.minimize:hover { background-image: url("buttons/minimize-hover.svg"); }
+headerbar windowcontrols button.minimize:backdrop:hover { background-image: url("buttons/minimize-hover.svg"); }
+headerbar windowcontrols button.minimize:active { background-image: url("buttons/minimize-active.svg"); }
+headerbar windowcontrols button.maximize { background-image: url("buttons/maximize.svg"); }
+headerbar windowcontrols button.maximize:backdrop { background-image: url("buttons/maximize.svg"); }
+headerbar windowcontrols button.maximize:hover { background-image: url("buttons/maximize-hover.svg"); }
+headerbar windowcontrols button.maximize:backdrop:hover { background-image: url("buttons/maximize-hover.svg"); }
+headerbar windowcontrols button.maximize:active { background-image: url("buttons/maximize-active.svg"); }
+.fullscreen headerbar windowcontrols button.maximize, .maximized headerbar windowcontrols button.maximize { background-image: url("buttons/restore.svg"); }
+.fullscreen headerbar windowcontrols button.maximize:backdrop, .maximized headerbar windowcontrols button.maximize:backdrop { background-image: url("buttons/restore.svg"); }
+.fullscreen headerbar windowcontrols button.maximize:hover, .maximized headerbar windowcontrols button.maximize:hover { background-image: url("buttons/restore-hover.svg"); }
+.fullscreen headerbar windowcontrols button.maximize:backdrop:hover, .maximized headerbar windowcontrols button.maximize:backdrop:hover { background-image: url("buttons/restore-hover.svg"); }
+.fullscreen headerbar windowcontrols button.maximize:active, .maximized headerbar windowcontrols button.maximize:active { background-image: url("buttons/restore-active.svg"); }

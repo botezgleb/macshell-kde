@@ -1,0 +1,21 @@
+/* MacShell KDE port: window buttons of GTK 3 apps (and of Chrome with its GTK theme): same art as gtk4-macshell.css */
+headerbar button.titlebutton.close { background-image: url("buttons/close.svg"); }
+headerbar button.titlebutton.close:backdrop { background-image: url("buttons/close.svg"); }
+headerbar button.titlebutton.close:hover { background-image: url("buttons/close-hover.svg"); }
+headerbar button.titlebutton.close:backdrop:hover { background-image: url("buttons/close-hover.svg"); }
+headerbar button.titlebutton.close:active { background-image: url("buttons/close-active.svg"); }
+headerbar button.titlebutton.minimize { background-image: url("buttons/minimize.svg"); }
+headerbar button.titlebutton.minimize:backdrop { background-image: url("buttons/minimize.svg"); }
+headerbar button.titlebutton.minimize:hover { background-image: url("buttons/minimize-hover.svg"); }
+headerbar button.titlebutton.minimize:backdrop:hover { background-image: url("buttons/minimize-hover.svg"); }
+headerbar button.titlebutton.minimize:active { background-image: url("buttons/minimize-active.svg"); }
+headerbar button.titlebutton.maximize { background-image: url("buttons/maximize.svg"); }
+headerbar button.titlebutton.maximize:backdrop { background-image: url("buttons/maximize.svg"); }
+headerbar button.titlebutton.maximize:hover { background-image: url("buttons/maximize-hover.svg"); }
+headerbar button.titlebutton.maximize:backdrop:hover { background-image: url("buttons/maximize-hover.svg"); }
+headerbar button.titlebutton.maximize:active { background-image: url("buttons/maximize-active.svg"); }
+.fullscreen headerbar button.titlebutton.maximize, .maximized headerbar button.titlebutton.maximize { background-image: url("buttons/restore.svg"); }
+.fullscreen headerbar button.titlebutton.maximize:backdrop, .maximized headerbar button.titlebutton.maximize:backdrop { background-image: url("buttons/restore.svg"); }
+.fullscreen headerbar button.titlebutton.maximize:hover, .maximized headerbar button.titlebutton.maximize:hover { background-image: url("buttons/restore-hover.svg"); }
+.fullscreen headerbar button.titlebutton.maximize:backdrop:hover, .maximized headerbar button.titlebutton.maximize:backdrop:hover { background-image: url("buttons/restore-hover.svg"); }
+.fullscreen headerbar button.titlebutton.maximize:active, .maximized headerbar button.titlebutton.maximize:active { background-image: url("buttons/restore-active.svg"); }
