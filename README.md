@@ -22,7 +22,7 @@ desktop widgets and icons, a Cmd+Tab-like switcher, the lock screen and its own 
 
 ## Install (Arch Linux)
 
-You need: `quickshell`, `plasma-desktop` 6, `kwin`, `python-dbus`, `python-gobject`, and,
+You need: `quickshell`, `plasma-desktop` 6, `kwin`, `python-dbus`, `python-gobject`, `zenity`, and,
 optionally, `kvantum`, `klassy`, `darkly`, `kwin-effect-rounded-corners-git`, the MacTahoe/WhiteSur themes and the SF fonts.
 
 ```sh
