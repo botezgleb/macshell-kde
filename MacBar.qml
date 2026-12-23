@@ -1984,7 +1984,7 @@ Scope {
         property bool selected: false
         signal clicked()
         width: parent ? parent.width : 300
-        height: 46
+        height: 36
         Rectangle {
             anchors.fill: parent
             radius: 12
@@ -1993,17 +1993,17 @@ Scope {
             Behavior on opacity { NumberAnimation { duration: 90 } }
         }
         Rectangle {
-            x: 8
+            x: 4
             anchors.verticalCenter: parent.verticalCenter
-            width: 32; height: 32; radius: 16
+            width: 26; height: 26; radius: 13
             color: ar.selected ? ar.t.accent : ar.t.btnOff
             Behavior on color { ColorAnimation { duration: 120 } }
-            Glyph { anchors.centerIn: parent; width: 16; height: 16; kind: ar.kind; level: 3; color: ar.selected ? "white" : ar.t.fg }
+            Glyph { anchors.centerIn: parent; width: 14; height: 14; kind: ar.kind; level: 3; color: ar.selected ? "white" : ar.t.fg }
         }
         Column {
-            x: 50
+            x: 38
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 50 - 14
+            width: parent.width - 38 - 12
             spacing: 1
             Text {
                 width: parent.width
@@ -2023,6 +2023,31 @@ Scope {
             }
         }
         MouseArea { id: arMa; anchors.fill: parent; hoverEnabled: true; onClicked: ar.clicked() }
+    }
+
+    // "Other Networks ›": a heading that folds the rows under it in and out
+    component FoldRow: Item {
+        id: fr
+        required property var t
+        property string text: ""
+        property bool open: false
+        signal clicked()
+        width: parent ? parent.width : 300
+        height: 30
+        Rectangle { anchors.fill: parent; radius: 10; color: fr.t.hover; opacity: frMa.containsMouse ? 1 : 0 }
+        Text {
+            x: 6; anchors.verticalCenter: parent.verticalCenter
+            text: fr.text; color: fr.t.fg2
+            font.family: root.fontForWeight(Font.DemiBold, fr.t.fam); font.pixelSize: 12; font.weight: Font.DemiBold
+        }
+        Glyph {
+            anchors.right: parent.right; anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: 10; height: 10; kind: "chevR"; color: fr.t.fg2
+            rotation: fr.open ? 90 : 0
+            Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        }
+        MouseArea { id: frMa; anchors.fill: parent; hoverEnabled: true; onClicked: fr.clicked() }
     }
 
     // ── notification card contents (used by the popups and by the notification centre) ──
@@ -2490,6 +2515,16 @@ Scope {
         d = String(d || "");
         var m = /^(.*?)\s+((?:Analog|Digital|Pro|Stereo|Mono|Speaker|Headphones|Headset|Microphone|Line|HDMI|DisplayPort|S\/PDIF|Surround)\b.*)$/i.exec(d);
         return (m && m[1].length > 2) ? [m[1], m[2]] : [d, ""];
+    }
+    // a device's short name, as macOS lists it: "Built-in Speakers", "FIFINE 683 Microphone"
+    function audioName(n, isOut) {
+        var p = n.properties || {}, d = String(n.description || n.name), nick = String(n.nickname || p["node.nick"] || "");
+        if (/^alsa_(output|input)\.pci-/.test(String(n.name)) && !/hdmi|displayport/i.test(d + n.name)) {
+            if (/headphone|headset/i.test(d)) return isOut ? I18n.tr("Headphones") : I18n.tr("Headset Microphone");
+            if (isOut) return I18n.tr("Built-in Speakers");
+            if (/digital mic/i.test(d)) return I18n.tr("Built-in Microphone");
+        }
+        return nick !== "" ? nick : audioSplit(d)[0];
     }
     function chooseAudio(n) {      // make this device the default; wpctl ships with WirePlumber, pactl is the fallback
         if (!n) return;
@@ -3287,7 +3322,7 @@ Scope {
     IpcHandler {
         target: "bar"
         function pop(name: string, x: int): void { root.popRequest(name, x); }
-        // open the submenu of the n-th entry of the open menu, as resting the pointer on it does
+        // open the submenu of the n-th entry of the open menu, as resting the pointer on it does; in the Wi-Fi and sound menus: fold the rest out
         function sub(n: int): void { root.subRequest(n); }
         // full-screen Space: slide the menu bar + title strip in (true) / out (false), as resting the pointer at the top does
         function fs(show: bool): void { root.fsRequest(show); }
@@ -5424,6 +5459,9 @@ Scope {
                         ui.pop = (open && ui.pop !== "cc") ? "cc" : "";
                     }
                     function onSubRequest(n) {
+                        if (!ui.toastScreen) return;
+                        if (ui.pop === "vol") { volPop.more = !volPop.more; return; }
+                        if (ui.pop === "wifi" && wifiLoad.item) { wifiLoad.item.othersOpen = !wifiLoad.item.othersOpen; return; }
                         var e = ui.menuModel[n];
                         if (!ui.toastScreen || !ui.isMenu || !e || !e.sub) return;
                         var h = 7; for (var i = 0; i < n; i++) h += ui.menuModel[i].kind === "sep" ? 11 : 26;
@@ -6608,10 +6646,11 @@ Scope {
                     // while this one is still folding away, which used to fling its closing animation to the top-left corner
                     property real mx: 0
                     readonly property bool latchOn: ui.pop === "vol"
-                    onLatchOnChanged: if (latchOn) mx = ui.menuX
+                    property bool more: false        // microphone and per-app volumes folded out
+                    onLatchOnChanged: if (latchOn) { mx = ui.menuX; more = false; }
                     // same morph as the Wi-Fi popover, growing out of the speaker icon (menuX is the icon's centre here)
     readonly property real ps: root.barPopupScale
-                    readonly property real fullW: 330
+                    readonly property real fullW: 300
                     readonly property real fullH: Math.min(volCol.height + 28, ui.height - root.barH - 40)
                     // the rectangle it grows from (the bar icon, in screen px) and the one it grows into
                     readonly property real srcW: 26
@@ -6684,7 +6723,7 @@ Scope {
                             width: volFlick.width - 28
                             spacing: 3
 
-                            Text { x: 4; text: I18n.tr("Output"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 3 }
+                            Text { x: 6; text: I18n.tr("Sound"); color: pal.fg; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 15; font.weight: Font.DemiBold; bottomPadding: 4 }
                             Item {
                                 width: parent.width; height: 32
                                 CCSlider {
@@ -6698,22 +6737,33 @@ Scope {
                                 }
                                 MouseArea { width: 28; height: parent.height; onClicked: root.toggleMute() }     // the left speaker icon mutes
                             }
+                            Item { width: 1; height: 4 }
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                            Item { width: 1; height: 4 }
+                            Text { x: 6; text: I18n.tr("Output"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 2 }
                             Repeater {
                                 model: root.audioOutputs
                                 delegate: AudioRow {
                                     required property var modelData
                                     t: pal
-                                    readonly property var parts: root.audioSplit(modelData.description || modelData.name)
-                                    title: parts[0]
-                                    sub: parts[1]
+                                    title: root.audioName(modelData, true)
                                     kind: root.audioKind(modelData, true)
                                     selected: root.sink !== null && root.sink !== undefined && root.sink.id === modelData.id
                                     onClicked: root.chooseAudio(modelData)
                                 }
                             }
-                            Text { visible: root.audioOutputs.length === 0; x: 4; text: I18n.tr("No output devices"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12; topPadding: 4; bottomPadding: 4 }
+                            Text { visible: root.audioOutputs.length === 0; x: 6; text: I18n.tr("No output devices"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12; topPadding: 4; bottomPadding: 4 }
+                            Item { width: 1; height: 4 }
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                            Item { width: 1; height: 4 }
+                            // macOS keeps these out of the short menu; here they fold out
+                            FoldRow { t: pal; text: I18n.tr("Microphone & Apps"); open: volPop.more; onClicked: volPop.more = !volPop.more }
+                            Column {
+                                visible: volPop.more
+                                width: parent.width
+                                spacing: 3
                             Item { width: 1; height: 5 }
-                            Text { x: 4; text: I18n.tr("Apps"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 2 }
+                            Text { x: 6; text: I18n.tr("Apps"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold; bottomPadding: 2 }
                             Repeater {
                                 model: root.appAudioKeys
                                 delegate: Item {
@@ -6726,7 +6776,7 @@ Scope {
                                     readonly property real vol: dragging ? dragV : (app ? app.volume : 0)
                                     Timer { id: dragEnd; interval: 500; onTriggered: appRow.dragging = false }
                                     visible: app !== null
-                                    width: volCol.width - 28; height: app ? 54 : 0
+                                    width: volCol.width; height: app ? 54 : 0
                                     Text {
                                         x: 4; y: 0; width: parent.width - 8
                                         text: (appRow.app ? appRow.app.name : "") + "  ·  " + Math.round(appRow.vol * 100) + "%"
@@ -6745,13 +6795,13 @@ Scope {
                                     }
                                 }
                             }
-                            Text { visible: root.appAudioKeys.length === 0; x: 4; text: I18n.tr("No apps are playing audio"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 11; topPadding: 2; bottomPadding: 4 }
+                            Text { visible: root.appAudioKeys.length === 0; x: 6; text: I18n.tr("No apps are playing audio"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 11; topPadding: 2; bottomPadding: 4 }
                             Item { width: 1; height: 5 }
                             Rectangle { width: parent.width; height: 1; color: pal.sep }
                             Item { width: 1; height: 5 }
                             Item {
                                 width: parent.width; height: 32
-                                Text { x: 4; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Input"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
+                                Text { x: 6; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Input"); color: pal.fg2; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
                                 Rectangle {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
@@ -6778,15 +6828,23 @@ Scope {
                                 delegate: AudioRow {
                                     required property var modelData
                                     t: pal
-                                    readonly property var parts: root.audioSplit(modelData.description || modelData.name)
-                                    title: parts[0]
-                                    sub: parts[1]
+                                    title: root.audioName(modelData, false)
                                     kind: "mic"
                                     selected: root.micSource !== null && root.micSource !== undefined && root.micSource.id === modelData.id
                                     onClicked: root.chooseAudio(modelData)
                                 }
                             }
-                            Text { visible: root.audioInputs.length === 0; x: 4; text: I18n.tr("No input devices"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12; topPadding: 4; bottomPadding: 4 }
+                            Text { visible: root.audioInputs.length === 0; x: 6; text: I18n.tr("No input devices"); color: pal.fg2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12; topPadding: 4; bottomPadding: 4 }
+                            }
+                            Item { width: 1; height: 4 }
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                            Item { width: 1; height: 4 }
+                            Item {
+                                width: parent.width; height: 30
+                                Rectangle { anchors.fill: parent; radius: 10; color: pal.hover; opacity: vsMa.containsMouse ? 1 : 0 }
+                                Text { x: 6; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Sound Settings\u2026"); color: pal.fg; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 13 }
+                                MouseArea { id: vsMa; anchors.fill: parent; hoverEnabled: true; onClicked: { ui.pop = ""; root.openSettings("sound"); } }
+                            }
                         }
                     }
                     }
@@ -7793,6 +7851,13 @@ Scope {
                         signal back()
                         width: parent ? parent.width : 296
                         spacing: 6
+                        // macOS: networks this computer has joined before, then the rest folded under "Other Networks"
+                        readonly property var known: root.wifiNets.filter(function (n) { return n.saved || n.inUse; })
+                        readonly property var others: root.wifiNets.filter(function (n) { return !n.saved && !n.inUse; })
+                        property bool othersOpen: false
+                        readonly property bool showOthers: othersOpen || known.length === 0
+                        readonly property string popNow: ui.pop
+                        onPopNowChanged: othersOpen = false
 
                         // header: title + on/off switch
                         Item {
@@ -7818,19 +7883,10 @@ Scope {
                             }
                         }
                         Rectangle { width: parent.width; height: 1; color: pp.sep }
-                        Text {
-                            visible: root.wifiSsid !== ""
-                            width: parent.width; leftPadding: 6
-                            text: root.wifiSsid + " · " + root.wifiSignal + "%" + (root.wifiIp !== "" ? " · " + root.wifiIp : "")
-                            color: pp.fg2
-                            font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 11
-                            elide: Text.ElideRight
-                        }
-                        Text { visible: root.otherConnections.length>0; width:parent.width; leftPadding:6; text:I18n.tr("Ethernet & VPN"); color:pp.fg2; font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize:11; font.weight:Font.DemiBold }
                         Column {
                             width: parent.width
                             Repeater {
-                                model: root.otherConnections.slice(0,5)
+                                model: root.otherConnections.filter(function (c) { return c.type === "vpn"; }).slice(0, 5)
                                 delegate: Item {
                                     required property var modelData
                                     width: parent.width; height: 30
@@ -7859,11 +7915,11 @@ Scope {
                             font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
                         }
                         Text {
-                            visible: root.wifiOn && root.wifiNets.length > 0
+                            visible: root.wifiOn && wifiCol.known.length > 0
                             leftPadding: 6
-                            text: I18n.tr("Networks")
+                            text: wifiCol.known.length === 1 ? I18n.tr("Known Network") : I18n.tr("Known Networks")
                             color: pp.fg2
-                            font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+                            font.family: root.fontForWeight(Font.DemiBold, pp.fam); font.pixelSize: 12; font.weight: Font.DemiBold
                         }
 
                         // the list
@@ -7881,36 +7937,47 @@ Scope {
                                 id: wifiList
                                 width: wifiFlick.width
                                 Repeater {
-                                    model: root.wifiNets
+                                    // one list, with the "Other Networks" heading as a row of its own
+                                    model: wifiCol.known.concat(wifiCol.others.length > 0 ? [{ ssid: "", heading: true, secure: false, inUse: false, saved: false, signal: 0 }] : [], wifiCol.showOthers ? wifiCol.others : [])
                                     delegate: Column {
                                         id: nr
                                         required property var modelData
-                                        readonly property bool busy: root.wifiBusy === modelData.ssid
-                                        readonly property bool prompting: ui.wifiPrompt === modelData.ssid
+                                        readonly property bool busy: modelData.ssid !== "" && root.wifiBusy === modelData.ssid
+                                        readonly property bool prompting: modelData.ssid !== "" && ui.wifiPrompt === modelData.ssid
                                         width: wifiList.width
 
+                                        FoldRow {
+                                            visible: nr.modelData.heading === true
+                                            t: pp; text: I18n.tr("Other Networks"); open: wifiCol.showOthers
+                                            onClicked: wifiCol.othersOpen = !wifiCol.othersOpen
+                                        }
                                         Item {
-                                            width: parent.width; height: 38
+                                            visible: nr.modelData.heading !== true
+                                            width: parent.width; height: 36
                                             Rectangle {
                                                 anchors.fill: parent
-                                                radius: 14
-                                                color: root.accent
+                                                radius: 12
+                                                color: pp.hover
                                                 visible: wma.containsMouse
                                             }
-                                            Glyph {
-                                                visible: nr.modelData.inUse
-                                                x: 9; anchors.verticalCenter: parent.verticalCenter
-                                                width: 14; height: 14
-                                                kind: "check"
-                                                color: wma.containsMouse ? "white" : pp.fg
+                                            Rectangle {
+                                                x: 4; anchors.verticalCenter: parent.verticalCenter
+                                                width: 26; height: 26; radius: 13
+                                                color: nr.modelData.inUse ? pp.accent : pp.btnOff
+                                                Glyph {
+                                                    anchors.centerIn: parent
+                                                    width: 15; height: 15
+                                                    kind: "wifi"; level: root.sigLevel(nr.modelData.signal)
+                                                    color: nr.modelData.inUse ? "white" : pp.fg
+                                                }
                                             }
                                             Text {
-                                                x: 30
+                                                x: 38
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                width: parent.width - 30 - 96
+                                                width: parent.width - 38 - 88
                                                 elide: Text.ElideRight
                                                 text: nr.modelData.ssid
-                                                color: wma.containsMouse ? "white" : pp.fg
+                                                color: pp.fg
                                                 font.family: root.fontForWeight((nr.modelData.inUse ? Font.DemiBold : Font.Normal), pp.fam); font.pixelSize: 13
                                                 font.weight: (pp === ccPal || nr.modelData.inUse) ? Font.DemiBold : Font.Normal
                                             }
@@ -7927,7 +7994,7 @@ Scope {
                                                 anchors.right: parent.right; anchors.rightMargin: 12
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: I18n.tr("Disconnect")
-                                                color: "white"
+                                                color: pp.fg2
                                                 font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 12
                                             }
                                             Row {
@@ -7940,13 +8007,7 @@ Scope {
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     width: 13; height: 13
                                                     kind: "lock"
-                                                    color: wma.containsMouse ? "white" : pp.fg2
-                                                }
-                                                Glyph {
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    width: 16; height: 16
-                                                    kind: "wifi"; level: root.sigLevel(nr.modelData.signal)
-                                                    color: wma.containsMouse ? "white" : pp.fg
+                                                    color: pp.fg2
                                                 }
                                             }
                                             MouseArea {
@@ -8027,13 +8088,13 @@ Scope {
                             width: parent.width; height: 30
                             Rectangle {
                                 anchors.fill: parent; radius: 12
-                                color: root.accent
+                                color: pp.hover
                                 visible: wsa.containsMouse
                             }
                             Text {
-                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                x: 6; anchors.verticalCenter: parent.verticalCenter
                                 text: I18n.tr("Wi-Fi Settings\u2026")
-                                color: wsa.containsMouse ? "white" : pp.fg
+                                color: pp.fg
                                 font.family: root.fontForWeight(Font.Normal, pp.fam); font.weight: (pp === ccPal ? Font.DemiBold : Font.Normal); font.pixelSize: 13
                             }
                             MouseArea {
