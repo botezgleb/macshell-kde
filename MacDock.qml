@@ -5880,7 +5880,9 @@ Scope {
                     height: root.bgHeight
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: ui.height - root.margin - height + (ui.tucked ? height + root.margin + 6 : 0)
-                    Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    // macOS auto-hide, measured frame by frame from a 60 fps recording: an even ease-in-out
+                    // (InOutQuad fits best), ~470 ms to slide away and ~580 ms to come back (was 240 ms OutCubic)
+                    Behavior on y { NumberAnimation { duration: ui.tucked ? 470 : 580; easing.type: Easing.InOutQuad } }
 
                     // ── Apple Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
                     Loader {
