@@ -11,6 +11,8 @@ Item {
     property real lineW: 0.8
     property real amount: 1
     property bool fade: true            // true = Control Center look (fades out at top-right / bottom-left); false = even all the way round
+    property bool topBottom: false      // the macOS Dock: light on the top and bottom edge, all but gone round the ends (overrides fade)
+    onTopBottomChanged: cv.requestPaint()
     Behavior on tint { ColorAnimation { duration: 450; easing.type: Easing.OutCubic } }
     onTintChanged: cv.requestPaint()
     onDarkChanged: cv.requestPaint()
@@ -35,7 +37,14 @@ Item {
             var a = Math.min(1, 0.72 * cb.amount);      // a bit translucent
             var cx = w / 2, cy = h / 2, d = (w + h) / 4;
             var g = ctx.createLinearGradient(cx + d, cy - d, cx - d, cy + d);      // top-right end -> bottom-left end
-            if (cb.fade) {
+            if (cb.topBottom) {
+                g = ctx.createLinearGradient(0, 0, 0, h);
+                var st = [[0, 1], [0.04, 0.85], [0.12, 0.5], [0.25, 0.2], [0.4, 0.06]];
+                for (var i = 0; i < st.length; i++) {
+                    g.addColorStop(st[i][0], Qt.rgba(r0, g0, b0, a * st[i][1]));
+                    g.addColorStop(1 - st[i][0], Qt.rgba(r0, g0, b0, a * st[i][1] * 0.93));
+                }
+            } else if (cb.fade) {
                 g.addColorStop(0.00, Qt.rgba(r0, g0, b0, 0));
                 g.addColorStop(0.12, Qt.rgba(r0, g0, b0, a * 0.25));
                 g.addColorStop(0.32, Qt.rgba(r0, g0, b0, a));

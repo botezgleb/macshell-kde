@@ -23,6 +23,7 @@ from gi.repository import GLib
 
 BUS_NAME = "org.macshell.KWinBridge"
 MAIN_SCRIPT = "macshell-kwin-bridge"
+SWIPE_SCRIPT = "macshell-kwin-swipe"
 HERE = os.path.dirname(os.path.realpath(__file__))
 JS_PATH = os.path.join(os.path.dirname(HERE), "kwin-bridge.js")
 RUN_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "macshell-kde")
@@ -262,12 +263,12 @@ class Bridge(dbus.service.Object):
     def scripting(self):
         return dbus.Interface(self.bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting")
 
-    def run_script(self, path, name):
+    def run_script(self, path, name, method="loadScript"):
         sc = self.scripting()
         if sc.isScriptLoaded(name):
             sc.unloadScript(name)
         sid = int(self.bus.call_blocking("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
-                                         "loadScript", "ss", [path, name]))
+                                         method, "ss", [path, name]))
         if sid < 0:
             log("loadScript failed for", name)
             return False
@@ -276,14 +277,26 @@ class Bridge(dbus.service.Object):
         return True
 
     def start(self):
+        # KWin numbers scripts by how many are loaded: with one of ours still there from an earlier run, the other would get its
+        # number and run() would reach the wrong script (then no window changes arrive). So both go first, then they load in order.
+        self.stop()
+        time.sleep(0.15)
         if not self.run_script(JS_PATH, MAIN_SCRIPT):
             sys.exit(1)
+        try:        # the Dock follows sideways swipes; without it the Dock just moves after the switch
+            self.run_script(os.path.join(os.path.dirname(HERE), "kwin-swipe.qml"), SWIPE_SCRIPT, "loadDeclarativeScript")
+            f = subprocess.run(["kreadconfig6", "--file", "kdeglobals", "--group", "KDE", "--key", "AnimationDurationFactor",
+                                "--default", "1"], capture_output=True, text=True, timeout=3).stdout.strip()
+            emit("animfactor", float(f or 1))
+        except Exception as err:
+            log("swipe script:", err)
 
     def stop(self):
-        try:
-            self.scripting().unloadScript(MAIN_SCRIPT)
-        except Exception:
-            pass
+        for name in (MAIN_SCRIPT, SWIPE_SCRIPT):
+            try:
+                self.scripting().unloadScript(name)
+            except Exception:
+                pass
 
     def oneshot(self, body):
         self.n += 1
@@ -357,6 +370,14 @@ class Bridge(dbus.service.Object):
             log("tabbox layout loaded")
             return
         emit("switcher", v)
+
+    # kde/kwin-swipe.qml: the progress of a sideways swipe between desktops (-1..1), then "end"
+    @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
+    def Swipe(self, p):
+        try:
+            emit("swipe", None if p == "end" else float(p))
+        except ValueError:
+            pass
 
     @dbus.service.method(BUS_NAME, in_signature="s", out_signature="")
     def Shortcut(self, name):

@@ -5088,6 +5088,8 @@ Scope {
     Connections {
         target: root.kdeWin
         function onKdeEvent(name, value) {
+            if (name === "swipe") { root.spaceSwipe(value === null ? 0 : value, value === null); return; }
+            if (name === "animfactor") { root.animFactor = Math.max(0.01, value); return; }
             if (name !== "badge" || !value || !value.app) return;
             var b = {}, k;
             for (k in root.badges) b[k] = root.badges[k];
@@ -5100,19 +5102,28 @@ Scope {
     Connections {
         target: root.kdeWin
         function onGenerationChanged() { if (!kdeBusyT.running) kdeBusyT.start(); }
+        function onDesktopChanged() { root.computeBusyKde(); root.spaceChanged(); }      // at once: the Dock leaves together with the Space
+    }
+    // a sideways swipe between Spaces: p = -1..1 (KWin's own progress, > 0 = to the next desktop), end = the fingers are up
+    signal spaceSwipe(real p, bool end)
+    signal spaceChanged()
+    property real animFactor: 1             // System Settings' animation speed, KWin's slide uses it too
+    function kdeBusyOn(mon, wsId) {
+        var cl = kdeWin.clients || [];
+        for (var c = 0; c < cl.length; c++) {
+            var w = cl[c];
+            if (!w.mapped || w.hidden || w.monitor !== mon.id || w.fullscreen !== 2) continue;
+            if (w.pinned || !w.workspace || w.workspace.id === wsId) return true;
+        }
+        return false;
     }
     Timer { id: kdeBusyT; interval: 90; onTriggered: root.computeBusyKde() }
     function computeBusyKde() {
         if (!kdeWin) return;
-        var mons = kdeWin.monitors || [], cl = kdeWin.clients || [], busy = {}, changed = false;
+        var mons = kdeWin.monitors || [], busy = {}, changed = false;
         for (var m = 0; m < mons.length; m++) {
             var mon = mons[m], wsId = mon.activeWorkspace ? mon.activeWorkspace.id : -1;
-            for (var c = 0; c < cl.length; c++) {
-                var w = cl[c];
-                if (!w.mapped || w.hidden || w.monitor !== mon.id || w.fullscreen !== 2) continue;
-                if (!w.pinned && w.workspace && w.workspace.id !== wsId) continue;
-                busy[mon.name] = true; break;
-            }
+            if (kdeBusyOn(mon, wsId)) busy[mon.name] = true;
         }
         for (var k in busy) if (busyMonitors[k] !== true) changed = true;
         for (var q in busyMonitors) if (busy[q] !== true) changed = true;
@@ -5187,7 +5198,10 @@ Scope {
             exclusiveZone: (root.hideMode === "never" || (root.onKde && root.hideMode === "smart")) ? root.bgHeight + root.margin : 0
 
             WlrLayershell.namespace: "macdock"
-            WlrLayershell.layer: WlrLayer.Top
+            // KDE port: KWin puts a full-screen window above the "top" layer, so there the Dock (and the strip at the edge that
+            // brings it out) has to be an overlay, like the menu bar; not over games
+            WlrLayershell.layer: root.onKde && root.hideMode === "smart" && !(root.bar && root.bar.gaming) && (ui.wantsHide || ui.swiping || ui.hide > 0)
+                                 ? WlrLayer.Overlay : WlrLayer.Top
 
             mask: Region { item: maskItem }
 
@@ -5607,7 +5621,69 @@ Scope {
                     onFinished: { ui.tearItem = null; ui.tearAddr = ""; }
                 }
 
-                readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing && !root.forceReveal
+                // ── hiding: `hide` is how far the Dock has gone, 0 = shown … 1 = away ──
+                // On macOS the Dock is tied to the Space: its way is the Space's way, with the fingers and after they let go (measured
+                // on a recording: always the same ratio). So `hide` follows a swipe directly, and otherwise moves by the very spring
+                // KWin's desktop slide uses (constant 300 / animation speed, damping ratio 1.1).
+                property real hide: 0
+                property real hideV: 0
+                property bool swiping: false
+                property real swipeP: 0
+                property int swipeFrom: 0            // 0 / 1: shown / away on the Space the swipe started from
+                property int swipeTo: 0
+                property int swipeGoal: -1           // after letting go, until the desktop has really changed
+                function settle() { if (!swiping) hideSpring.start(); }
+                onTuckedChanged: settle()
+                FrameAnimation {
+                    id: hideSpring
+                    onTriggered: {
+                        var goal = ui.tucked ? 1 : 0, k = 300 / root.animFactor, c = 2 * Math.sqrt(k) * 1.1;
+                        var x = ui.hide, v = ui.hideV, left = Math.min(0.05, frameTime);
+                        while (left > 0) {
+                            var dt = Math.min(0.002, left);
+                            v += ((goal - x) * k - v * c) * dt; x += v * dt; left -= dt;
+                        }
+                        if (Math.abs(goal - x) < 0.002 && Math.abs(v) < 0.02) { x = goal; v = 0; stop(); }
+                        ui.hideV = v; ui.hide = x;
+                    }
+                }
+                Timer { id: swipeDone; interval: 600; onTriggered: { ui.swipeGoal = -1; ui.settle(); } }
+                Timer { id: swipeLost; interval: 10000; onTriggered: ui.endSwipe(ui.swipeFrom) }
+                function endSwipe(goal) {
+                    swipeLost.stop();
+                    swipeGoal = goal; swiping = false; hideV = 0;
+                    swipeDone.restart();
+                    settle();
+                }
+                Connections {
+                    target: root
+                    enabled: root.onKde && root.hideMode === "smart"
+                    function onSpaceSwipe(p, end) {
+                        if (end) {
+                            // KWin switches from a quarter of the way on
+                            if (ui.swiping) ui.endSwipe(Math.abs(ui.swipeP) >= 0.25 ? ui.swipeTo : ui.swipeFrom);
+                            return;
+                        }
+                        var kw = root.kdeWin, mon = null, ms = kw ? kw.monitors || [] : [];
+                        for (var i = 0; i < ms.length; i++) if (ms[i].name === win.modelData.name) mon = ms[i];
+                        if (!mon) return;
+                        var from = ui.swiping ? ui.swipeFrom : (ui.tucked ? 1 : 0), to = from, t = kw.desktop + (p > 0 ? 1 : -1);
+                        if (t >= 1 && t <= (kw.workspaces || []).length) to = root.kdeBusyOn(mon, t) ? 1 : 0;
+                        if (!ui.swiping && from === to) return;           // the Dock stays as it is on both Spaces
+                        ui.swipeFrom = from; ui.swipeTo = to; ui.swipeP = p;
+                        ui.swiping = true;
+                        hideSpring.stop(); swipeDone.stop(); swipeLost.restart();
+                        ui.hide = from + (to - from) * Math.min(1, Math.abs(p));
+                    }
+                    function onSpaceChanged() {
+                        if (ui.swiping) { ui.swiping = false; swipeLost.stop(); ui.hideV = 0; }
+                        swipeDone.stop();
+                        ui.swipeGoal = -1;
+                        ui.settle();
+                    }
+                }
+                readonly property bool tucked: swiping ? false : (swipeGoal >= 0 ? swipeGoal === 1 : wantTuck)
+                readonly property bool wantTuck: wantsHide && !revealed && !menuOpen && !dragging && !tearing && !root.forceReveal
                 readonly property real refLeft: (width - root.totalW0) / 2
                 readonly property real activeTop: height - root.margin - root.bgHeight
                                                   - root.iconSize * (root.effMag - 1) - 12
@@ -5921,10 +5997,7 @@ Scope {
                     width: row.width + root.hPad * 2
                     height: root.bgHeight
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: ui.height - root.margin - height + (ui.tucked ? (height + root.margin + 6) * 1.4 : 0)
-                    // measured frame by frame from a 60 fps recording of macOS switching to / from a full-screen Space: it starts
-                    // gently and leaves at full speed (it goes on well past the edge); coming back it is fast at once and settles softly
-                    Behavior on y { NumberAnimation { duration: ui.tucked ? 550 : 700; easing.type: ui.tucked ? Easing.InOutQuad : Easing.OutQuart } }
+                    y: ui.height - root.margin - height + ui.hide * (height + root.margin + 6)
 
                     // ── Apple Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
                     Loader {
@@ -6151,7 +6224,8 @@ Scope {
                             dark: root.dockDark
                             // KDE port: a thin neutral line, as measured on macOS (was the wallpaper's colour and three times as strong)
                             tint: root.onKde ? "white" : (root.bar ? root.bar.menuBorderColor : "#8A9AB5")
-                            amount: root.dockCcGlass ? 0.32 : 0.12
+                            amount: root.dockCcGlass ? 0.21 : 0.12
+                            topBottom: root.dockCcGlass
                             lineW: root.dockCcGlass ? 1 : 0.35
                             fade: !root.dockCcGlass
                         }
