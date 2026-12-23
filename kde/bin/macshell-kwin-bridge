@@ -398,7 +398,9 @@ class Bridge(dbus.service.Object):
     def glass_shots(self, addrs, bus):
         # items: "0x<uuid>" (whole window, answered with a path) or {"a": "0x<uuid>", "r": [x, y, w, h]} (only that part of
         # the window, in its own logical px; answered with {"p": path, "x", "y", "w", "h"}): the Dock asks for the strip near it
-        # several times a second, and a 1920x200 crop loads into the glass much faster than the whole window
+        # several times a second, and a 1920x200 crop loads into the glass much faster than the whole window.
+        # {"a": "0x<uuid>", "t": 320}: a small picture of the whole window, longest side 320 px, with its transparent corners
+        # (the Dock's tiles of minimized windows; KWin still renders those when asked); answered with a path
         out = {}
         want = []
         try:
@@ -409,6 +411,8 @@ class Bridge(dbus.service.Object):
                     a, rect = it.get("a"), it.get("r")
                     if not (isinstance(rect, list) and len(rect) == 4):
                         rect = None
+                    if isinstance(it.get("t"), int) and 16 <= it["t"] <= 1024:
+                        rect = it["t"]
                 else:
                     continue
                 if isinstance(a, str) and re.fullmatch(r"0x[0-9a-f]{32}", a):
@@ -431,7 +435,10 @@ class Bridge(dbus.service.Object):
             return "{}"
         for a, rect in want:
             h = a[2:]
-            key = a if rect is None else a + ":crop"
+            thumb = rect if isinstance(rect, int) else 0
+            if thumb:
+                rect = None
+            key = a + ":thumb" if thumb else (a if rect is None else a + ":crop")
             uid = "{%s-%s-%s-%s-%s}" % (h[:8], h[8:12], h[12:16], h[16:20], h[20:])
             r, w = os.pipe()
             try:
@@ -458,6 +465,8 @@ class Bridge(dbus.service.Object):
                         continue
                     box = (x0, y0, x1, y1)
                     im = im.crop(box)
+                if thumb:
+                    im.thumbnail((thumb, thumb), Image.LANCZOS, reducing_gap=2.0)
                 raw = im.tobytes()
                 # unchanged since the last round: hand back the same file, so the glass doesn't reload anything
                 digest = hashlib.blake2b(raw, digest_size=16).digest() + bytes(str((im.size, box)), "ascii")
@@ -465,8 +474,12 @@ class Bridge(dbus.service.Object):
                 if last and last[0] == digest and os.path.exists(last[1]):
                     path = last[1]
                 else:
-                    path = os.path.join(gdir, "%s%s-%d.bmp" % (h, "c" if box else "", self.glass_n))
-                    im.convert("RGB").save(path)     # BMP: no compression, written to tmpfs in a few ms
+                    if thumb:
+                        path = os.path.join(gdir, "%st-%d.png" % (h, self.glass_n))
+                        im.save(path, compress_level=1)
+                    else:
+                        path = os.path.join(gdir, "%s%s-%d.bmp" % (h, "c" if box else "", self.glass_n))
+                        im.convert("RGB").save(path)     # BMP: no compression, written to tmpfs in a few ms
                     self.glass_last[key] = (digest, path)
                 out[a] = path if box is None else {"p": path, "x": box[0], "y": box[1], "w": box[2] - box[0], "h": box[3] - box[1]}
             except Exception as err:

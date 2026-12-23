@@ -6147,7 +6147,8 @@ Scope {
                                 readonly property bool closingWin: winAddr !== "" && root.hub && root.hub.closingWins[winAddr] === true
                                 onThumbWinChanged: if (thumbWin !== heldTl) heldTl = thumbWin
                                 readonly property bool useThumb: thumbWin !== null
-                                readonly property bool thumbReady: useThumb && (sv.hasContent === undefined || sv.hasContent === true)
+                                readonly property bool thumbReady: root.onKde ? ((useThumb || leavingCell) && kdeShot.status === Image.Ready)
+                                                                   : useThumb && (sv.hasContent === undefined || sv.hasContent === true)
 
                                 property real dx: {
                                     if (!ui.dragging) return 0;
@@ -6241,7 +6242,7 @@ Scope {
                                     id: th
                                     anchors.fill: img
                                     // kept (almost) opaque while loading so the capture isn't paused by the renderer
-                                    visible: cell.useThumb
+                                    visible: cell.useThumb || (root.onKde && cell.thumbReady)
                                     opacity: cell.thumbReady ? 1 : 0.01
 
                                     Rectangle {      // soft drop shadow
@@ -6255,7 +6256,7 @@ Scope {
                                     SafeCapture {
                                         id: sv
                                         anchors.centerIn: parent
-                                        want: (root.hub && !root.hub.windowCapture) ? null : cell.heldTl
+                                        want: root.onKde || (root.hub && !root.hub.windowCapture) ? null : cell.heldTl
                                         graceMs: 400        // longer than the cell's leave animation: the preview stays until the cell is gone, and nothing is in flight by then
                                         // live only while the pointer is on the Dock (where you look at them); otherwise one fresh
                                         // frame every 2 s — live previews of every window were ~8% CPU at idle
@@ -6265,10 +6266,46 @@ Scope {
                                             running: !sv.wantLive && !ui.tucked && !root.previewHold && !cell.closingWin && sv.armed
                                             onTriggered: sv.snap()
                                         }
-                                        readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
+                                        readonly property real ar: root.onKde ? (kdeShot.status === Image.Ready ? kdeShot.implicitWidth / Math.max(1, kdeShot.implicitHeight) : 4 / 3)
+                                                                   : (implicitWidth > 0 && implicitHeight > 0)
                                                                    ? implicitWidth / implicitHeight : 4 / 3
                                         width: Math.min(th.width, th.height * ar)
                                         height: width / ar
+                                    }
+                                    // KDE port: a small picture of the minimized window from KWin (bridge GlassShots): taken when the tile
+                                    // appears, then every 2 s only while the pointer is on the Dock
+                                    Image {
+                                        id: kdeShot
+                                        anchors.fill: sv
+                                        smooth: true
+                                        mipmap: true
+                                        readonly property string addr: root.onKde && root.windowCapture && !cell.leavingCell && cell.thumbWin ? String(cell.thumbWin.address || "") : ""
+                                        function ask() {
+                                            if (addr === "" || thumbProc.running) return;
+                                            thumbProc.command = ["busctl", "--user", "--json=short", "call", "org.macshell.KWinBridge", "/",
+                                                                 "org.macshell.KWinBridge", "GlassShots", "s", JSON.stringify([{ a: addr, t: 320 }])];
+                                            thumbProc.running = true;
+                                        }
+                                        Process {
+                                            id: thumbProc
+                                            stdout: StdioCollector {
+                                                onStreamFinished: {
+                                                    try {
+                                                        var f = JSON.parse(JSON.parse(text).data[0])[kdeShot.addr];
+                                                        if (f) kdeShot.source = "file://" + f;
+                                                    } catch (e) {}
+                                                }
+                                            }
+                                        }
+                                        Timer {
+                                            interval: 2000; repeat: true; triggeredOnStart: true
+                                            running: kdeShot.addr !== "" && !root.previewHold && (hh.hovered || kdeShot.status !== Image.Ready)
+                                            onTriggered: kdeShot.ask()
+                                        }
+                                        Connections {
+                                            target: root
+                                            function onWindowCaptureChanged() { if (!root.windowCapture) kdeShot.source = ""; }
+                                        }
                                     }
                                     Rectangle {      // thin frame + pressed dimming
                                         anchors.fill: sv
