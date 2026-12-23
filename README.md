@@ -39,6 +39,10 @@ systemctl --user enable macshell-kde.service macshell-kde-restore-look.service
 
 Log out, then pick **MacShell (KDE)** on the login screen.
 
+Optional, for Apple Music in Chrome: open `chrome://extensions`, turn on Developer mode, press "Load unpacked" and pick
+`~/macshell-kde/kde/chrome-extension`, then reload the Apple Music tab. The players then show the song's real length and can seek
+(without it the length is unknown and is not shown).
+
 ## Credits
 
 MacShell is by Rickky ([0-ss/MacShell](https://github.com/0-ss/MacShell)), MIT license (see `LICENSE`).

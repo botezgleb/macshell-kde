@@ -19,7 +19,9 @@ Item {
     Behavior on artT { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
     visible: has
     width: 372 * u
-    height: (150 - 12 * artT) * u + (width + 24 * u) * artT        // the cover's room above the card
+    // without a known length the row with the bar is left out
+    readonly property real cut: has && !(rep.itemAt(0).len > 0) ? 24 : 0
+    height: (150 - 12 * artT - cut) * u + (width + 24 * u) * artT        // the cover's room above the card
 
     component Btn: Item {
         id: b
@@ -46,22 +48,36 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
 
+    // The player to show: one that plays, else the first. playerctld only repeats the others (now the browser extension's song, now
+    // Chrome's own page title), and the model's multiplexer may follow it, so both are passed over
+    readonly property var picked: {
+        let best = null;
+        for (let i = 0; i < all.count; i++) {
+            const it = all.itemAt(i), m = it ? it.model : null;
+            if (!m || m.isMultiplexer || !m.container || m.container.objectName === "playerctld" || !m.track) continue;
+            if (m.playbackStatus === Mpris.PlaybackStatus.Playing) return m;
+            if (!best) best = m;
+        }
+        return best;
+    }
+    Repeater { id: all; model: Mpris.Mpris2Model {} delegate: Item { required property var model } }
     Repeater {
         id: rep
-        model: Mpris.MultiplexerModel {}
+        model: mc.picked ? [mc.picked] : []
         delegate: Item {
             id: d
-            required property var model
+            required property var modelData
+            readonly property var model: modelData
             anchors.fill: parent
             readonly property bool playing: model.playbackStatus === Mpris.PlaybackStatus.Playing
-            readonly property real len: Number(model.length) || 0          // microseconds
-            readonly property real pos: Number(model.position) || 0
-            Timer { interval: 1000; repeat: true; triggeredOnStart: true; running: mc.visible && d.playing; onTriggered: d.model.container.updatePosition() }
+            LockPlayerTime { id: time; model: d.model; active: mc.visible && d.playing }
+            readonly property real len: time.len          // microseconds, 0 = unknown
+            readonly property real pos: time.pos
             function fmt(us) { const s = Math.max(0, Math.floor(us / 1e6)), r = s % 60; return Math.floor(s / 60) + ":" + (r < 10 ? "0" : "") + r; }
 
             Item {
                 id: card
-                width: parent.width; height: (150 - 12 * mc.artT) * mc.u
+                width: parent.width; height: (150 - 12 * mc.artT - mc.cut) * mc.u
                 anchors.bottom: parent.bottom
                 LockGlass { anchors.fill: parent; src: mc.glassTex; frame: mc.frame; cornerR: 28 * mc.u; thickness: 26; tint: 0.48; shadowAmt: 0.55 }
                 Column {
@@ -87,13 +103,13 @@ Item {
                             id: seek
                             anchors.fill: parent; anchors.margins: -6 * mc.u
                             hoverEnabled: true; enabled: d.model.canSeek; cursorShape: Qt.PointingHandCursor
-                            onClicked: e => { mc.used(); d.model.position = Math.round(Math.max(0, Math.min(1, (e.x - 6 * mc.u) / bar.width)) * d.len); }
+                            onClicked: e => { mc.used(); time.seek(Math.max(0, Math.min(1, (e.x - 6 * mc.u) / bar.width)) * d.len); }
                         }
                     }
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: (106 - 18 * mc.artT) * mc.u; spacing: 14 * mc.u
+                    y: (106 - 18 * mc.artT - mc.cut) * mc.u; spacing: 14 * mc.u
                     Btn { kind: "prev"; enabled: d.model.canGoPrevious; onHit: d.model.container.Previous() }
                     Btn { kind: d.playing ? "pause" : "play"; enabled: d.model.canControl; onHit: d.model.container.PlayPause() }
                     Btn { kind: "next"; enabled: d.model.canGoNext; onHit: d.model.container.Next() }

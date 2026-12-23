@@ -65,6 +65,7 @@
 // Optional (no fade on the picker):  layerrule = noanim, macshot   (Lua: hl.layer_rule({ name = "macshot", match = { namespace = "macshot" }, no_anim = true }))
 // Needs grim (and wl-clipboard for the clipboard copy).
 
+import "PlayerClock.js" as PlayerClock
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -8875,13 +8876,14 @@ Scope {
                                 var v = Math.max(0, Math.round(sec)), m = Math.floor(v / 60), r = v % 60;
                                 return m + ":" + (r < 10 ? "0" : "") + r;
                             }
-                            readonly property bool hasLen: !!pl && pl.lengthSupported && pl.positionSupported && pl.length > 0
-                            readonly property real frac: hasLen ? Math.max(0, Math.min(1, pl.position / pl.length)) : 0
+                            readonly property var clk: PlayerClock.of(pl, Mpris.players.values)      // who knows the time
+                            readonly property bool hasLen: !!clk && clk.lengthSupported && clk.positionSupported && clk.length > 0
+                            readonly property real frac: hasLen ? Math.max(0, Math.min(1, clk.position / clk.length)) : 0
                             // the position is not pushed by the player: ask for it twice a second while it plays and the wide player is on screen
                             Timer {
                                 interval: 500; repeat: true
                                 running: np.wide && !np.compact && !!np.pl && np.pl.isPlaying && ui.pop === "cc"
-                                onTriggered: { try { np.pl.positionChanged(); } catch (e) { } }
+                                onTriggered: { try { np.clk.positionChanged(); } catch (e) { } }
                             }
                             Rectangle {
                                 id: art
@@ -9011,18 +9013,18 @@ Scope {
                                 MouseArea {
                                     anchors.left: parent.left; anchors.right: parent.right
                                     y: 0; height: 18
-                                    enabled: np.hasLen && np.pl.canSeek
+                                    enabled: np.hasLen && np.clk.canSeek
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                    onClicked: mouse => { np.pl.position = Math.max(0, Math.min(1, mouse.x / width)) * np.pl.length; }
+                                    onClicked: mouse => { np.clk.position = Math.max(0, Math.min(1, mouse.x / width)) * np.clk.length; }
                                 }
                                 Text {
                                     y: 16
-                                    text: np.hasLen ? np.fmt(np.pl.position) : "-:--"
+                                    text: np.hasLen ? np.fmt(np.clk.position) : "-:--"
                                     color: ccPal.fg2; font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.pixelSize: 10; font.weight: Font.DemiBold
                                 }
                                 Text {
                                     y: 16; anchors.right: parent.right
-                                    text: np.hasLen ? "-" + np.fmt(Math.max(0, np.pl.length - np.pl.position)) : "--:--"
+                                    text: np.hasLen ? "-" + np.fmt(Math.max(0, np.clk.length - np.clk.position)) : "--:--"
                                     color: ccPal.fg2; font.family: Fonts.forWeight(Font.DemiBold, root.boldFontFamily); font.pixelSize: 10; font.weight: Font.DemiBold
                                 }
                             }

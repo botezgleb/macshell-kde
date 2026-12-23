@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "MacShell: Apple Music time",
+  "version": "1.0",
+  "description": "Tells the system the real length and position of the song on music.apple.com, and lets it seek.",
+  "content_scripts": [
+    { "matches": ["https://music.apple.com/*", "https://beta.music.apple.com/*"], "js": ["music.js"], "run_at": "document_idle", "world": "MAIN" }
+  ]
+}

@@ -10,6 +10,7 @@
 //
 // Hyprland: nothing is required. (No blur layerrule is needed, the Liquid Glass style blurs the wallpaper itself.)
 
+import "PlayerClock.js" as PlayerClock
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -366,6 +367,7 @@ Scope {
 
     // ───────────── music player (MPRIS) ─────────────
     // the player that is playing, otherwise the first one (same rule as the Menu Bar's media widget)
+    readonly property var playerClock: PlayerClock.of(player, Mpris.players.values)      // who knows the time (see PlayerClock.js)
     readonly property var player: {
         var ps = Mpris.players.values, best = null;
         for (var i = 0; i < ps.length; i++) {
@@ -379,7 +381,7 @@ Scope {
         interval: root.lyricsWanted ? 250 : 1000        // quicker while lyrics are open, so lines change on time
         repeat: true
         running: root.player !== null && root.player.isPlaying && root.count("player") > 0
-        onTriggered: { try { root.player.positionChanged(); } catch (err) { } }
+        onTriggered: { try { root.playerClock.positionChanged(); } catch (err) { } }
     }
     // screen rectangles of the Player widgets: they stay clickable while the rest of the layer is click-through
     readonly property var playerRects: {
@@ -406,7 +408,7 @@ Scope {
     property string lrcAlbum: ""
     property string lrcDur: ""
     readonly property string trackKey: player ? (player.trackTitle + "|" + player.trackArtist + "|" + player.trackAlbum + "|"
-                                                  + Math.round(player.lengthSupported ? player.length : 0)) : ""
+                                                  + Math.round(playerClock && playerClock.lengthSupported ? playerClock.length : 0)) : ""
     onTrackKeyChanged: {
         lyricsLines = []; lyricsSynced = false; lyricsState = "idle";
         if (lyricsWanted) lyricsSoon.restart();
@@ -419,7 +421,7 @@ Scope {
         if (lrcProc.running) return;                      // finished handler re-checks the key
         lyricsReqKey = trackKey;
         lrcTitle = player.trackTitle; lrcArtist = player.trackArtist; lrcAlbum = player.trackAlbum;
-        lrcDur = String(Math.round(player.lengthSupported ? player.length : 0));
+        lrcDur = String(Math.round(playerClock && playerClock.lengthSupported ? playerClock.length : 0));
         lyricsState = "loading";
         lrcProc.running = true;
     }
