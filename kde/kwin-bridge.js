@@ -4,6 +4,7 @@
 // so MacShell can read it without knowing it runs on KWin.
 
 const SVC = "org.macshell.KWinBridge", OBJ = "/", IFACE = "org.macshell.KWinBridge";
+const SPACE_MARK = "\u2003";      // full-screen Spaces: an em space at the end of a desktop name (invisible) marks it
 
 function hex(w) { return "0x" + w.internalId.toString().replace(/[{}-]/g, ""); }
 
@@ -85,7 +86,7 @@ function workspaces() {
         let n = 0;
         const wl = workspace.windowList();
         for (let j = 0; j < wl.length; j++) if (listed(wl[j]) && deskIndex(wl[j]) === i + 1) n++;
-        out.push({ id: i + 1, name: ds[i].name || String(i + 1), monitor: "", windows: n });
+        out.push({ id: i + 1, name: String(ds[i].name || String(i + 1)).replace(SPACE_MARK, ""), monitor: "", windows: n, space: isSpace(ds[i]) });
     }
     return out;
 }
@@ -132,10 +133,123 @@ function hook(w) {
     if (w.skipTaskbarChanged) w.skipTaskbarChanged.connect(s);
 }
 
-workspace.windowAdded.connect(function (w) { hook(w); send(); });
+// ── macOS full-screen Spaces ──
+// The green button (maximize) does not maximize: the window gets a virtual desktop of its own, right after the one it
+// came from, and goes full screen there. Leaving full screen (or closing the window) brings it back to its desktop
+// and removes that Space. Windows that go full screen by themselves (F11, games) are left alone.
+// Spaces are desktops named with SPACE_MARK, so they are found again if this script is reloaded.
+let spaces = {};                    // window hex id -> { desk, home }
+let spaceBusy = false;              // we are changing a window ourselves: ignore the signals that causes
+let spacePending = {};              // window hex id -> true: its maximize is about to become a Space
+let bornAt = {};                    // window hex id -> when it appeared (apps that open maximized are not sent to a Space)
+
+function isSpace(d) { return !!d && String(d.name || "").endsWith(SPACE_MARK); }
+function spaceEligible(w) {
+    return listed(w) && w.normalWindow && w.fullScreenable && !w.onAllDesktops && !w.transient;
+}
+function dropSpaceDesk(d) {
+    if (!d || workspace.desktops.indexOf(d) < 0) return;
+    const wl = workspace.windowList();
+    for (let i = 0; i < wl.length; i++) {
+        const o = wl[i];
+        if (listed(o) && !o.onAllDesktops && o.desktops && o.desktops.indexOf(d) >= 0) return;   // still holds a window
+    }
+    workspace.removeDesktop(d);
+}
+function enterSpace(w) {
+    const id = hex(w);
+    if (spaces[id] || !spaceEligible(w)) return;
+    const home = (w.desktops && w.desktops.length) ? w.desktops[0] : workspace.currentDesktop;
+    const pos = workspace.desktops.indexOf(home) + 1;
+    spaceBusy = true;
+    try {
+        workspace.createDesktop(pos, (w.caption || w.resourceClass || "Full Screen").substring(0, 40) + SPACE_MARK);
+        const d = workspace.desktops[pos];
+        spaces[id] = { desk: d, home: home };
+        w.desktops = [d];
+        w.fullScreen = true;
+        workspace.currentDesktop = d;
+        workspace.activeWindow = w;
+    } finally { spaceBusy = false; }
+    send();
+}
+function leaveSpace(w, closing) {
+    const id = hex(w), sp = spaces[id];
+    if (!sp) return;
+    delete spaces[id];
+    spaceBusy = true;
+    try {
+        const home = workspace.desktops.indexOf(sp.home) >= 0 ? sp.home : workspace.desktops[0];
+        if (!closing) {
+            if (w.fullScreen) w.fullScreen = false;
+            w.desktops = [home];
+        }
+        if (workspace.currentDesktop === sp.desk) workspace.currentDesktop = home;
+        if (!closing) workspace.activeWindow = w;
+        dropSpaceDesk(sp.desk);
+    } finally { spaceBusy = false; }
+    send();
+}
+function toggleSpace(w) {
+    if (!w) return;
+    if (spaces[hex(w)]) leaveSpace(w, false); else enterSpace(w);
+}
+function hookSpace(w) {
+    if (!w) return;
+    // KWin 6: maximizedAboutToChange(mode) fires before the window changes size; 3 = maximized both ways
+    w.maximizedAboutToChange.connect(function (mode) {
+        const id = hex(w);
+        if (spaceBusy || mode !== 3 || !spaceEligible(w) || spaces[id]) return;
+        if (bornAt[id] && Date.now() - bornAt[id] < 2000) return;
+        spacePending[id] = true;
+    });
+    w.maximizedChanged.connect(function () {
+        const id = hex(w);
+        if (!spacePending[id]) return;
+        delete spacePending[id];
+        spaceBusy = true;
+        try { w.setMaximize(false, false); } finally { spaceBusy = false; }
+        enterSpace(w);
+    });
+    w.fullScreenChanged.connect(function () {
+        if (!spaceBusy && !w.fullScreen && spaces[hex(w)]) leaveSpace(w, false);
+    });
+    w.desktopsChanged.connect(function () {
+        const sp = spaces[hex(w)];
+        if (spaceBusy || !sp) return;
+        if (!w.desktops || w.desktops.indexOf(sp.desk) < 0) {       // moved to another desktop by hand: the Space goes
+            delete spaces[hex(w)];
+            if (w.fullScreen) { spaceBusy = true; try { w.fullScreen = false; } finally { spaceBusy = false; } }
+            dropSpaceDesk(sp.desk);
+        }
+    });
+}
+// after a reload: adopt the Spaces that still hold their full-screen window, drop the empty ones
+(function () {
+    const ds = workspace.desktops.slice(), wl = workspace.windowList();
+    for (let i = 0; i < ds.length; i++) {
+        if (!isSpace(ds[i])) continue;
+        let owner = null;
+        for (let j = 0; j < wl.length; j++)
+            if (listed(wl[j]) && wl[j].fullScreen && wl[j].desktops && wl[j].desktops.indexOf(ds[i]) >= 0) { owner = wl[j]; break; }
+        if (owner) {
+            let home = null;
+            for (let k = i - 1; k >= 0; k--) if (!isSpace(ds[k])) { home = ds[k]; break; }
+            spaces[hex(owner)] = { desk: ds[i], home: home || workspace.desktops[0] };
+        } else dropSpaceDesk(ds[i]);
+    }
+})();
+// Ctrl+Meta+F (macOS Ctrl+Cmd+F): into / out of a full-screen Space
+registerShortcut("MacShell fullscreen space", "MacShell: Enter / exit full screen (own desktop)", "Ctrl+Meta+F", function () {
+    toggleSpace(workspace.activeWindow);
+});
+
+workspace.windowAdded.connect(function (w) { if (w) bornAt[hex(w)] = Date.now(); hook(w); hookSpace(w); send(); });
 workspace.windowRemoved.connect(function (w) {
     const id = hex(w), i = focusOrder.indexOf(id);
     if (i >= 0) focusOrder.splice(i, 1);
+    if (spaces[id]) leaveSpace(w, true);
+    delete bornAt[id]; delete spacePending[id];
     send();
 });
 workspace.windowActivated.connect(function (w) {
@@ -151,7 +265,7 @@ workspace.desktopsChanged.connect(send);
 workspace.screensChanged.connect(send);
 
 const all = workspace.windowList();
-for (let i = 0; i < all.length; i++) hook(all[i]);
+for (let i = 0; i < all.length; i++) { hook(all[i]); hookSpace(all[i]); }
 if (workspace.activeWindow) focusOrder.unshift(hex(workspace.activeWindow));
 send();
 

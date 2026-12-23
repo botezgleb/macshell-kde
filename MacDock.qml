@@ -5056,9 +5056,9 @@ Scope {
     Timer { id: busyDebounce; interval: 120; onTriggered: root.refreshBusy() }
 
     // ── KDE port: smart hide from KWin's window list ──
-    // Hyprland's rule ("a tiled window on this monitor") means nothing on KWin, where every window floats. Here the Dock
-    // hides when the FOCUSED window (or a fullscreen one) on the current desktop reaches into the Dock's strip at the
-    // bottom of the screen ("intellihide"); it comes back when the pointer touches the bottom edge.
+    // As on macOS: the Dock keeps its own strip (see exclusiveZone), so ordinary windows never push it away; it hides
+    // only where a window is full screen on the current desktop (a full-screen Space, a game, F11) and comes back when
+    // the pointer touches the bottom edge.
     readonly property var kdeWin: (hub && hub.kwin && hub.isHypr === false) ? hub.kwin : null
     Connections {
         target: root.kdeWin
@@ -5068,17 +5068,13 @@ Scope {
     function computeBusyKde() {
         if (!kdeWin) return;
         var mons = kdeWin.monitors || [], cl = kdeWin.clients || [], busy = {}, changed = false;
-        var strip = bgHeight + margin * 2;
         for (var m = 0; m < mons.length; m++) {
-            var mon = mons[m], sc = mon.scale || 1, mh = mon.height / sc, mw = mon.width / sc;
-            var top = mon.y + mh - strip, wsId = mon.activeWorkspace ? mon.activeWorkspace.id : -1;
+            var mon = mons[m], wsId = mon.activeWorkspace ? mon.activeWorkspace.id : -1;
             for (var c = 0; c < cl.length; c++) {
                 var w = cl[c];
-                if (!w.mapped || w.hidden || w.monitor !== mon.id) continue;
-                // only the focused window counts (and anything fullscreen): a window in the background doesn't push the Dock away
-                if (w.address !== kdeWin.activeAddr && w.fullscreen !== 2) continue;
+                if (!w.mapped || w.hidden || w.monitor !== mon.id || w.fullscreen !== 2) continue;
                 if (!w.pinned && w.workspace && w.workspace.id !== wsId) continue;
-                if (w.at[1] + w.size[1] > top + 1 && w.at[0] < mon.x + mw && w.at[0] + w.size[0] > mon.x) { busy[mon.name] = true; break; }
+                busy[mon.name] = true; break;
             }
         }
         for (var k in busy) if (busyMonitors[k] !== true) changed = true;
@@ -5149,7 +5145,9 @@ Scope {
             color: "transparent"
 
             exclusionMode: ExclusionMode.Normal
-            exclusiveZone: root.hideMode === "never" ? root.bgHeight + root.margin : 0
+            // KDE port, "smart" = macOS: the Dock keeps its strip free (maximized windows stop above it) and only hides on a
+            // full-screen Space
+            exclusiveZone: (root.hideMode === "never" || (root.onKde && root.hideMode === "smart")) ? root.bgHeight + root.margin : 0
 
             WlrLayershell.namespace: "macdock"
             WlrLayershell.layer: WlrLayer.Top
