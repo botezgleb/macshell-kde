@@ -251,7 +251,7 @@ Scope {
     ]   // used until you change pins from the dock; unknown ids are skipped
     // KDE port: one file manager (both would show as Finder) and KDE's own terminal
     readonly property var kdePinned: [
-        "org.gnome.Nautilus", "firefox", "google-chrome", "org.kde.konsole",
+        "org.kde.dolphin", "firefox", "google-chrome", "org.kde.konsole",
         "code", "discord", "spotify", "steam", "obsidian", "systemsettings"
     ]
     property var pinned: onKde ? kdePinned : defaultPinned
@@ -4793,6 +4793,8 @@ Scope {
         return m;
     }
 
+    // KDE port: Dolphin is Finder here (its look, and the menu bar's name for it)
+    function finderName(id) { return onKde && String(id).toLowerCase() === "org.kde.dolphin" ? "Finder" : ""; }
     function rebuild() {
         var tls = tlm.toplevels.values;
         var running = {};
@@ -4828,7 +4830,7 @@ Scope {
             var ek = e.id.toLowerCase();
             if (seen[ek]) continue;
             seen[ek] = true;
-            list.push({ kind: "app", key: ek, appId: e.id, name: e.name, icon: e.icon, entry: e,
+            list.push({ kind: "app", key: ek, appId: e.id, name: finderName(e.id) || e.name, icon: e.icon, entry: e,
                         running: !!running[ek], pinned: true });
         }
 
@@ -4839,7 +4841,7 @@ Scope {
             var e2 = lookup(extras[x].appId);
             var own = isShellApp(extras[x].appId);
             list.push({ kind: "app", key: extras[x].key, appId: e2 ? e2.id : extras[x].appId,
-                        name: own ? "MacShell" : (e2 ? e2.name : extras[x].appId),
+                        name: own ? "MacShell" : (e2 ? (finderName(e2.id) || e2.name) : extras[x].appId),
                         icon: own ? logoPath : (e2 ? e2.icon : extras[x].appId.toLowerCase()),
                         entry: e2, running: true, pinned: false });
         }
