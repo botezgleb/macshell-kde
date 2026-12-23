@@ -134,13 +134,14 @@ function hook(w) {
 }
 
 // ── macOS full-screen Spaces ──
-// The green button (maximize) does not maximize: the window gets a virtual desktop of its own, right after the one it
+// The green button does not maximize: the window gets a virtual desktop of its own, right after the one it
 // came from, and goes full screen there. Leaving full screen (or closing the window) brings it back to its desktop
-// and removes that Space. Windows that go full screen by themselves (F11, games) are left alone.
+// and removes that Space. A double click on the title bar, dragging to the top edge and the keyboard only zoom the window:
+// it fills the room between the menu bar and the Dock on the same desktop. Windows that go full screen by themselves (F11, games) are left alone.
 // Spaces are desktops named with SPACE_MARK, so they are found again if this script is reloaded.
 let spaces = {};                    // window hex id -> { desk, home }
 let spaceBusy = false;              // we are changing a window ourselves: ignore the signals that causes
-let spacePending = {};              // window hex id -> true: its maximize is about to become a Space
+let spacePending = {};              // window hex id -> { zoomed }: its maximize / restore is about to become a Space
 let bornAt = {};                    // window hex id -> when it appeared (apps that open maximized are not sent to a Space)
 
 function isSpace(d) { return !!d && String(d.name || "").endsWith(SPACE_MARK); }
@@ -194,21 +195,32 @@ function toggleSpace(w) {
     if (!w) return;
     if (spaces[hex(w)]) leaveSpace(w, false); else enterSpace(w);
 }
+// Every way to maximize looks the same to KWin, so the green button is told by the pointer being on it: third button from the
+// left, 59-73 px in with KWin's own title bar, 68-96 px in apps that draw theirs (GTK, Chrome).
+function onGreenButton(w) {
+    if (w.move || w.resize) return false;
+    const p = workspace.cursorPos, f = w.frameGeometry, c = w.clientGeometry;
+    const x = p.x - f.x, y = p.y - f.y, bar = c.y - f.y;
+    return bar > 4 ? (x >= 54 && x <= 78 && y >= 0 && y <= bar) : (x >= 62 && x <= 97 && y >= 0 && y <= 48);
+}
 function hookSpace(w) {
     if (!w) return;
     // KWin 6: maximizedAboutToChange(mode) fires before the window changes size; 3 = maximized both ways
     w.maximizedAboutToChange.connect(function (mode) {
         const id = hex(w);
-        if (spaceBusy || mode !== 3 || !spaceEligible(w) || spaces[id]) return;
+        delete spacePending[id];
+        if (spaceBusy || (mode !== 3 && mode !== 0) || !spaceEligible(w) || spaces[id]) return;
         if (bornAt[id] && Date.now() - bornAt[id] < 2000) return;
-        spacePending[id] = true;
+        if (onGreenButton(w)) spacePending[id] = { zoomed: mode === 0 };
     });
     w.maximizedChanged.connect(function () {
         const id = hex(w);
-        if (!spacePending[id]) return;
+        const was = spacePending[id];
+        if (!was) return;
         delete spacePending[id];
         spaceBusy = true;
-        try { w.setMaximize(false, false); } finally { spaceBusy = false; }
+        // back to how it was before the click, so it returns from the Space at that size
+        try { w.setMaximize(was.zoomed, was.zoomed); } finally { spaceBusy = false; }
         enterSpace(w);
     });
     w.fullScreenChanged.connect(function () {
