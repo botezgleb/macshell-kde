@@ -203,6 +203,9 @@ Scope {
     property bool glassLive: true
     readonly property bool glassRT: glassLive
     property real glassBlur: 5            // Liquid Glass backdrop blur radius, px (settings slider)
+    // KDE port: the Dock uses the same glass as the Control Center tiles (shared liquidglass shader, the same blur, rim and
+    // border) instead of its own dockglass.frag look. false = the upstream Dock glass.
+    readonly property bool dockCcGlass: onKde
     readonly property real dockBlurBoost: 8    // extra px of blur added on top of glassBlur for the Dock glass only
     property bool glassDebug: false       // settings.json only: draw the raw Liquid Glass backdrop texture
     property string wallpaperPath: ""    // optional override for the wallpaper the Liquid Glass refracts
@@ -5891,11 +5894,12 @@ Scope {
                             Behavior on edgeCol { ColorAnimation { duration: 450; easing.type: Easing.OutCubic } }
                             // blurring at half resolution is visually identical for radii >= 8 px and costs a quarter of the GPU work
                             // the Dock gets extra blur on top of the shared Blur slider (dockBlurBoost px), so it is frosted even at the default setting
-                            readonly property real eb: root.glassBlur + root.dockBlurBoost
+                            readonly property bool cc: root.dockCcGlass
+                            readonly property real eb: cc ? root.glassBlur : root.glassBlur + root.dockBlurBoost
                             readonly property real ds: eb >= 8 ? 0.5 : 1.0
                             readonly property real bn: eb * 1.5 * ds / 64.0
                             readonly property real margin: 72      // extra backdrop captured around the Dock (refraction + blur reach)
-                            readonly property real padPx: root.dockGlassNew ? 30 : 10   // shader item padding (shadow room); dockglass.frag needs >= 30, the shared shader keeps its original 10
+                            readonly property real padPx: (root.dockGlassNew && !cc) ? 30 : 10   // shader item padding (shadow room); dockglass.frag needs >= 30, the shared shader keeps its original 10
 
                             // The backdrop is captured over a FIXED rectangle: the Dock at its widest (fully magnified), in 128 px steps, centred on the
                             // Dock. It used to follow dock.width, and the Dock gets wider and narrower with every pointer move while icons magnify, so
@@ -5959,12 +5963,12 @@ Scope {
                                 x: -padPx; y: -padPx
                                 width: dock.width + 2 * padPx
                                 height: dock.height + 2 * padPx
-                                fragmentShader: root.dockGlassUrl
+                                fragmentShader: dg.cc ? root.glassShaderUrl : root.dockGlassUrl
                                 onStatusChanged: {
                                     console.log("[macdock-glass] shader status:", status, "(0 = compiled, 1 = uncompiled, 2 = error)", log);
                                     if (status === ShaderEffect.Error) {
                                         // the Dock's own shader failed to load: drop back to the shared one; only if THAT fails too, give up on Liquid Glass
-                                        if (root.dockGlassNew) root.dockGlassState = "failed";
+                                        if (root.dockGlassNew && !dg.cc) root.dockGlassState = "failed";
                                         else root.glassState = "failed";
                                     }
                                 }
@@ -5982,10 +5986,11 @@ Scope {
                                 property real pad: padPx
                                 property real radius: root.cornerRadius
                                 property real bezel: Math.min(dock.height * 0.36, 26)
-                                property real thickness: 30 * root.glassLiquid
-                                property real dispersion: 0.06 * root.glassLiquid
-                                property real magnify: 0.08 * root.glassLiquid
-                                property real rim: root.glassRim * 0.20
+                                // cc: exactly what a Control Center tile passes (GGlass with thickness 24, gx.strength = glassLiquid)
+                                property real thickness: dg.cc ? 24 * root.glassLiquid * 1.6 : 30 * root.glassLiquid
+                                property real dispersion: dg.cc ? 0.06 * root.glassLiquid * 1.3 : 0.06 * root.glassLiquid
+                                property real magnify: dg.cc ? 0.05 * root.glassLiquid * 1.6 : 0.08 * root.glassLiquid
+                                property real rim: dg.cc ? root.glassRim * 0.25 : root.glassRim * 0.20
                                 property real grain: root.glassGrain * 0.3     // quieter noise on the Dock glass
                                 property real blurPx: 1.5            // tiny residual smoothing; the real blur is the MultiEffect pre-pass
                                 property real tintMix: root.glassOpacity * 0.55
@@ -5994,8 +5999,9 @@ Scope {
                                 property real debug: root.glassDebug ? 1 : 0
                                 // Keep the Dock glass clean: no drop shadow.
                                 property real shadowAmt: 0
-                                property real rimTint: 0
+                                property real rimTint: dg.cc ? 1 : 0
                                 property real ringW: 0
+                                property real flatInner: 0
                             }
                         }
                     }
@@ -6093,15 +6099,16 @@ Scope {
                     // It stays for Normal Blur and as the fallback when the Dock's own shader is unavailable (a faint line in the wallpaper colour).
                     Loader {
                         anchors.fill: parent
-                        active: !(root.liquidActive && root.dockGlassNew)
+                        active: !(root.liquidActive && root.dockGlassNew) || root.dockCcGlass
                         sourceComponent: CornerBorder {
                             anchors.fill: parent
                             cornerR: root.cornerRadius
                             dark: root.dockDark
                             tint: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
-                            amount: 0.12
-                            lineW: 0.35
-                            fade: false
+                            // dockCcGlass: the Control Center's border (amount 1, 0.8 px line)
+                            amount: root.dockCcGlass ? 1 : 0.12
+                            lineW: root.dockCcGlass ? 0.8 : 0.35
+                            fade: !root.dockCcGlass
                         }
                     }
 

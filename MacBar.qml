@@ -10098,16 +10098,18 @@ Scope {
                     liquid: root.liquidActive
                     shaderUrl: root.glassShaderUrl
                     dark: root.panelDarkMode
-                    veil: root.panelDarkMode ? 0.6 : 0
+                    // KDE port: the same glass as the Control Center tiles (it was a heavily frosted, darkened pane:
+                    // blur 15 x 7 and a 0.6 dark veil)
                     tint: root.glassOpacity
-                    strength: root.glassLiquid * 0.6         // gentler refraction: a flatter, less 3D pane
-                    rim: root.glassRim * 0.35                // softer rim
+                    strength: root.glassLiquid
+                    rim: root.glassRim * 0.25
                     rimTint: 1
-                    ringW: 0.35
+                    ringW: 0
+                    borderTint: root.menuBorderColor
+                    borderAmount: 1
                     whiteEdge: false
                     grain: root.glassGrain
-                    blur: 15                                // Spotlight has its own blur: it ignores the global blur slider
-                    blurMul: 7.0                   // strong smooth blur (two stacked Gaussian passes); lower to see more refraction, raise to frost more
+                    blur: root.glassBlur
                     debug: root.glassDebug
                     onFailed: root.glassState = "failed"
                 }
@@ -10181,19 +10183,9 @@ Scope {
                             height: 56
                             GGlass { anchors.fill: parent; gx: spg; cornerR: 28; thickness: 22; strengthMul: 1.0; shadowAmt: 0; flatInner: 1      // flatInner: no darker inner edge
                                      opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } } }
-                            MenuBorder { amount: 1; anchors.fill: parent; cornerR: 28; dark: root.panelDarkMode; tint: root.menuBorderColor
-                                         opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } } }
-                            // macOS 26: a neutral glossy rim, brightest along the top edge
-                            Rectangle {
-                                anchors.fill: parent; radius: height / 2; color: "transparent"
-                                border.width: 1; border.color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.55)
-                                opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
-                            }
-                            Rectangle {
-                                x: height / 2; width: parent.width - height; y: 0.5; height: parent.height; color: "transparent"
-                                Rectangle { width: parent.width; height: 1; color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.8) }
-                                opacity: spot.joined ? 0 : 1
-                            }
+                            // the Control Center's border (CornerBorder), as on its round buttons
+                            CornerBorder { z: 2; anchors.fill: parent; cornerR: 28; dark: spg.dark; tint: spg.borderTint; amount: spg.borderAmount; lineW: 0.8
+                                           opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } } }
                             Glyph {
                                 x: 20; anchors.verticalCenter: parent.verticalCenter
                                 width: 22; height: 22
@@ -10262,7 +10254,7 @@ Scope {
                                 required property int index
                                 t: pal; gx: spg
                                 d: 56
-                                matchMenuBorder: true
+                                matchMenuBorder: false          // the Control Center's border, as on its own round buttons
                                 // entrance when Spotlight opens: fade + scale 0.88 -> 1 + rise 4 px, 24 ms stagger (never blocks clicks / keys)
                                 property real inT: 1
                                 opacity: inT * (spot.joined ? 0 : 1)
@@ -10285,11 +10277,7 @@ Scope {
                                 bounce: true
                                 shadow: 0.18
                                 kind: modelData.k
-                                // macOS 26: the same neutral glossy rim as the search pill
-                                Rectangle {
-                                    z: 3; anchors.fill: parent; radius: width / 2; color: "transparent"
-                                    border.width: 1; border.color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(1, 1, 1, 0.55)
-                                }
+
                                 on: modelData.id === "files" ? (ui.spMode === "home" && /^(file|find)\s/i.test(ui.spQuery)) : ui.spMode === modelData.id
                                 HoverHandler {
                                     id: btnHover
@@ -10346,7 +10334,7 @@ Scope {
                         // expands / contracts downward only: the pill above never moves
                         Behavior on height { NumberAnimation { duration: root.reduceMotion ? 0 : 220; easing.type: Easing.OutCubic } }
                         GGlass { anchors.fill: parent; gx: spg; cornerR: 32; thickness: 30; strengthMul: 1.0; shadowAmt: 0.14 }
-                        MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 32; dark: root.panelDarkMode; tint: root.menuBorderColor }
+                        CornerBorder { z: 2; anchors.fill: parent; cornerR: 32; dark: spg.dark; tint: spg.borderTint; amount: spg.borderAmount; lineW: 0.8 }
                         Item {
                             x: 8; y: resPanel.listTop
                             width: parent.width - 16
@@ -10479,7 +10467,7 @@ Scope {
                         height: 64 + (items.length > 0 ? shown * rowH + 14 : 118)
                         Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                         GGlass { anchors.fill: parent; gx: spg; cornerR: 32; thickness: 34; strengthMul: 1.0; shadowAmt: 0.22 }
-                        MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 32; dark: root.panelDarkMode; tint: root.menuBorderColor }
+                        CornerBorder { z: 2; anchors.fill: parent; cornerR: 32; dark: spg.dark; tint: spg.borderTint; amount: spg.borderAmount; lineW: 0.8 }
 
                         Item {
                             id: clipHeader
@@ -10763,7 +10751,7 @@ Scope {
                         readonly property var cur: items[Math.min(ui.spSel, items.length - 1)]
                         height: 64 + 42 + gridRows * cell + 46
                         GGlass { anchors.fill: parent; gx: spg; cornerR: 32; thickness: 34; strengthMul: 1.0; shadowAmt: 0.22 }
-                        MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 32; dark: root.panelDarkMode; tint: root.menuBorderColor }
+                        CornerBorder { z: 2; anchors.fill: parent; cornerR: 32; dark: spg.dark; tint: spg.borderTint; amount: spg.borderAmount; lineW: 0.8 }
 
                         Item {
                             x: 20
@@ -10949,7 +10937,7 @@ Scope {
                         width: spot.width
                         height: Math.min(64 + appsCol.height + 14, 520)
                         GGlass { anchors.fill: parent; gx: spg; cornerR: 32; thickness: 34; strengthMul: 1.0; shadowAmt: 0.22 }
-                        MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 32; dark: root.panelDarkMode; tint: root.menuBorderColor }
+                        CornerBorder { z: 2; anchors.fill: parent; cornerR: 32; dark: spg.dark; tint: spg.borderTint; amount: spg.borderAmount; lineW: 0.8 }
 
                         Item {
                             id: appsHeader
