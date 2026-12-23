@@ -7,8 +7,8 @@
 //                     used as a height field: its slope is the surface normal, and the wallpaper behind is REFRACTED
 //                     through that surface — bent most where the glass curves, undisturbed in the flat middle — with a
 //                     touch of chromatic dispersion, a little magnification, and a faint frost. The light only shades
-//                     the curved surface (brighter on the side facing it, darker on the other); there are NO outlines,
-//                     rims, glints or hairlines anywhere. `lightDir` follows the pointer, like tilting a phone.
+//                     the curved surface (brighter on the side facing it, darker on the other); the edge
+//                     catches a thin, soft line of light, as on a Mac. `lightDir` follows the pointer, like tilting a phone.
 //
 // `mask` = sharp glyph coverage; `hmap` = a softened copy that serves as the height field.
 // Build:  /usr/lib/qt6/bin/qsb --qt6 -o glasstext.frag.qsb glasstext.frag      (or run ./build-shaders.sh)
@@ -81,6 +81,8 @@ void main()
     float shade = facing * smoothstep(0.0, 0.55, s);
     glass *= 1.0 + 0.22 * shade;
     glass += 0.10 * max(shade, 0.0) * (1.0 - 0.5 * intensity);
+    // macOS 26: a thin bright edge all the way round, stronger where the light falls
+    glass += smoothstep(0.35, 0.95, s) * (0.17 + 0.10 * max(facing, 0.0));
 
     vec3 col = mix(solid, glass, clamp(mode, 0.0, 1.0));
     fragColor = vec4(clamp(col, 0.0, 1.0) * a, a) * qt_Opacity;

@@ -9,7 +9,7 @@ Item {
     required property var glassTex        // blurred wallpaper (ShaderEffectSource)
     property var cfg: ({})                // MacShell's lock clock settings: f w m i c d use24h
     property real u: 1
-    property string fam: "Open Runde"
+    property string fam: "Inter"
     property real squash: 0               // 0 … 1: gives way to the big album cover
     property Item shadow: Item {}         // WallpaperFader (Breeze) wants one
     property date now: new Date()
@@ -17,14 +17,15 @@ Item {
 
     readonly property string cf: ["rounded", "serif", "inter"].indexOf(cfg.f) >= 0 ? cfg.f : "rounded"
     readonly property string family: {
-        const want = cf === "serif" ? "Noto Serif Display" : (cf === "rounded" ? "Nunito" : "");
+        const want = cf === "serif" ? "Noto Serif Display" : (cf === "rounded" ? "Nunito" : "SF Pro Display");
         return want !== "" && Qt.fontFamilies().indexOf(want) >= 0 ? want : fam;
     }
     readonly property int weight: typeof cfg.w === "number" ? Math.max(100, Math.min(1000, cfg.w)) : 680
     readonly property bool glass: cfg.m !== "solid"
     readonly property real intensity: typeof cfg.i === "number" ? Math.max(0, Math.min(1, cfg.i)) : 0.6
     readonly property color tint: typeof cfg.c === "string" && cfg.c !== "" ? cfg.c : "#FFFFFF"
-    readonly property real px: (cf === "serif" ? 168 : 176) * (weight < 330 ? 1.12 : 1) * (1 - 0.46 * squash) * u
+    readonly property bool sf: family === "SF Pro Display"      // macOS' own size and place, measured on a photo
+    readonly property real px: (sf ? 146 : cf === "serif" ? 168 : 176) * (weight < 330 ? 1.12 : 1) * (1 - 0.46 * squash) * u
     // the light on the glass follows the pointer; it rests at the top left
     property point pointer: Qt.point(-1, -1)
     readonly property point light: {
@@ -33,22 +34,24 @@ Item {
         return Qt.point(dx / l, Math.min(-0.25, dy / l));
     }
 
+    readonly property bool us: /^en/.test(Qt.locale().name)      // "Wed Dec 23", as macOS writes it
+
     width: Math.max(dateTxt.implicitWidth, timeItem.width)
     height: timeItem.y + timeItem.height
 
     Text {
         id: dateTxt
         anchors.horizontalCenter: parent.horizontalCenter
-        text: Qt.locale().toString(clock.now, clock.cfg.d === "short" ? "ddd d MMM" : "dddd, d MMMM")
+        text: Qt.locale().toString(clock.now, clock.cfg.d === "short" ? (clock.us ? "ddd MMM d" : "ddd d MMM") : (clock.us ? "dddd, MMMM d" : "dddd, d MMMM"))
         color: Qt.rgba(1, 1, 1, 0.92)
         font.family: clock.cf === "serif" ? clock.family : clock.fam
-        font.pixelSize: 25 * clock.u; font.weight: Font.DemiBold
+        font.pixelSize: (clock.sf ? 30 : 25) * clock.u; font.weight: Font.DemiBold
         layer.enabled: true
         layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.6; shadowOpacity: 0.3; shadowVerticalOffset: 1 }
     }
     Item {
         id: timeItem
-        y: dateTxt.height - 14 * clock.u
+        y: dateTxt.height - (clock.sf ? 17 : 14) * clock.u
         anchors.horizontalCenter: parent.horizontalCenter
         width: timeTxt.implicitWidth + 40
         height: timeTxt.implicitHeight
@@ -61,9 +64,9 @@ Item {
             scaleIn: 1.03; scaleOut: 0.97
             text: clock.cfg.use24h === false ? ((clock.now.getHours() % 12) || 12) + Qt.formatTime(clock.now, ":mm") : Qt.formatTime(clock.now, "H:mm")
             color: "white"
-            font.family: clock.family; font.pixelSize: clock.px; font.weight: Font.Bold
-            font.variableAxes: ({ "wght": clock.weight })
-            font.letterSpacing: (clock.weight < 330 ? 0 : -1.5) * clock.u
+            font.family: clock.family; font.pixelSize: clock.px; font.weight: clock.sf ? 100 * Math.round(clock.weight / 100) : Font.Bold
+            font.variableAxes: clock.sf ? ({}) : ({ "wght": clock.weight })
+            font.letterSpacing: clock.sf ? 0 : (clock.weight < 330 ? 0 : -1.5) * clock.u
             renderType: Text.QtRendering
             visible: false
         }

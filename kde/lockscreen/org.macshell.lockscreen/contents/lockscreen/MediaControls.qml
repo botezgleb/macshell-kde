@@ -9,7 +9,7 @@ Item {
     property Item frame
     property var glassTex
     property real u: 1
-    property string fam: "Open Runde"
+    property string fam: "Inter"
     property bool big: false
     signal used()
     readonly property bool has: rep.count > 0 && rep.itemAt(0) !== null && rep.itemAt(0).model.track.length > 0

@@ -3545,8 +3545,10 @@ Scope {
                         Row {
                             anchors.centerIn: parent
                             spacing: 10
+                            scale: Math.min(1, (parent.width - 24) / Math.max(1, width))
                             Repeater {
                                 model: [
+                                    { id: "macos",   name: "macOS",   fam: "SF Pro Display", w: 600, tall: false, liquid: false },
                                     { id: "glass",   name: "Glass",   fam: fNunito.status === FontLoader.Ready ? fNunito.name : "Nunito", w: 680, tall: false, liquid: false },
                                     { id: "classic", name: "Classic", fam: fNunito.status === FontLoader.Ready ? fNunito.name : "Nunito",             w: 640, tall: false, liquid: false },
                                     { id: "serif",   name: "Serif",   fam: fSerif.status === FontLoader.Ready ? fSerif.name : "Noto Serif Display", w: 560, tall: false, liquid: false },

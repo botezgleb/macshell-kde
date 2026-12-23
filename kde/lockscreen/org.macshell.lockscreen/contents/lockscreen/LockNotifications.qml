@@ -1,4 +1,5 @@
-// The unread notifications as MacLock shows them: glass cards with app icon, app name and time, no content.
+// The unread notifications as macOS shows them on the lock screen: one glass card per app, the older ones peeking out
+// from under it. Only the app's name and icon, never the text.
 import QtQuick
 import org.kde.kirigami as Kirigami
 
@@ -8,46 +9,58 @@ Column {
     required property var glassTex
     property var notifs: []
     property real u: 1
-    property string fam: "Open Runde"
+    property string fam
     signal activated()
     spacing: 8 * u
-    property real nowMs: Date.now()
-    onNotifsChanged: nowMs = Date.now()
-    Timer { interval: 30000; repeat: true; running: col.notifs.length > 0; onTriggered: col.nowMs = Date.now() }
-    function age(t) {
-        const m = Math.floor((nowMs - t) / 60000);
-        return m < 1 ? "now" : (m < 60 ? m + "m ago" : Qt.formatTime(new Date(t), "H:mm"));
+    readonly property var groups: {
+        const by = {}, out = [];
+        for (const n of notifs) {
+            const app = String(n.app || "").replace(/ desktop$/i, "");
+            if (!by[app]) { by[app] = { app: app, icon: "", count: 0 }; out.push(by[app]); }
+            by[app].count++;
+            if (by[app].icon === "") by[app].icon = String(n.icon || "");
+        }
+        return out;
+    }
+    function line(g) {
+        const chat = /telegram|whatsapp|signal|discord|vesktop|slack|element|messages|viber|skype|teams/i.test(g.app);
+        const mail = /mail|thunderbird|outlook|geary|evolution/i.test(g.app);
+        const w = chat || mail ? "message" : "notification";
+        return g.count > 1 ? "You have " + g.count + " new " + w + "s" : "You have a new " + w;
     }
     Repeater {
-        model: col.notifs.slice(0, 4)
+        model: col.groups.slice(0, 5)
         delegate: Item {
             id: card
             required property var modelData
-            width: col.width; height: 62 * col.u
-            LockGlass { anchors.fill: parent; src: col.glassTex; frame: col.frame; cornerR: 20 * col.u; thickness: 20; tint: 0.40; shadowAmt: 0.3 }
+            readonly property int under: Math.min(2, modelData.count - 1)
+            width: col.width; height: (71 + 8 * under) * col.u
+            Repeater {      // the rest of the stack: each one lower, narrower and fainter
+                model: card.under
+                delegate: Item {
+                    required property int index
+                    readonly property int k: card.under - index        // the farthest first
+                    x: 14 * k * col.u; width: card.width - 2 * x
+                    y: (71 + 8 * (k - 1)) * col.u; height: 8 * col.u; clip: true
+                    opacity: 1 - 0.25 * (k - 1)
+                    Rectangle { x: 0; width: parent.width; y: -40 * col.u; height: 48 * col.u; radius: 18 * col.u; color: Qt.rgba(1, 1, 1, 0.10); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.20) }
+                }
+            }
+            LockGlass { width: parent.width; height: 71 * col.u; src: col.glassTex; frame: col.frame; cornerR: 22 * col.u; thickness: 20; tint: 0.12; shadowAmt: 0.35 }
             Kirigami.Icon {
-                x: 14 * col.u; anchors.verticalCenter: parent.verticalCenter
-                width: 34 * col.u; height: width
-                source: String(card.modelData.icon || "").replace(/^image:\/\/icon\//, "").replace(/\?.*$/, "") || "preferences-system-notifications"
+                x: 14 * col.u; y: 16 * col.u
+                width: Math.round(39 * col.u); height: width; roundToIconSize: false
+                source: card.modelData.icon.replace(/^image:\/\/icon\//, "").replace(/\?.*$/, "") || card.modelData.app.toLowerCase()
                 fallback: "preferences-system-notifications"
             }
             Column {
-                x: 60 * col.u; anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - x - 76 * col.u
-                Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: card.modelData.app || ""; color: "white"; font.family: col.fam; font.pixelSize: 14 * col.u; font.weight: Font.DemiBold }
-                Text { text: "Notification"; color: Qt.rgba(1, 1, 1, 0.72); font.family: col.fam; font.pixelSize: 13 * col.u }
-            }
-            Text {
-                anchors.right: parent.right; anchors.rightMargin: 14 * col.u; y: 13 * col.u
-                text: col.age(card.modelData.time || 0); color: Qt.rgba(1, 1, 1, 0.6); font.family: col.fam; font.pixelSize: 12 * col.u
+                x: 66 * col.u; y: (71 * col.u - height) / 2
+                width: parent.width - x - 16 * col.u
+                spacing: 2 * col.u
+                Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: card.modelData.app; color: "white"; font.family: col.fam; font.pixelSize: 14.5 * col.u; font.weight: Font.DemiBold }
+                Text { width: parent.width; elide: Text.ElideRight; text: col.line(card.modelData); color: "white"; font.family: col.fam; font.pixelSize: 14.5 * col.u; font.weight: Font.Medium }
             }
             TapHandler { onTapped: col.activated() }
         }
-    }
-    Text {
-        visible: col.notifs.length > 4
-        anchors.horizontalCenter: parent.horizontalCenter
-        text: "+" + (col.notifs.length - 4) + " more"
-        color: Qt.rgba(1, 1, 1, 0.75); font.family: col.fam; font.pixelSize: 12 * col.u; font.weight: Font.Medium
     }
 }

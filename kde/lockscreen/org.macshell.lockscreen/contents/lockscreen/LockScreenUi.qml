@@ -12,11 +12,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
-import Qt5Compat.GraphicalEffects
 
 import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.private.accessibility
-import org.kde.plasma.workspace.components as PW
 import org.kde.plasma.workspace.keyboardlayout as Keyboards
 import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
 import org.kde.kirigami as Kirigami
@@ -25,7 +23,6 @@ import org.kde.ki18n
 
 import org.kde.plasma.private.sessions
 import org.kde.breeze.components
-import org.kde.plasma.private.battery as MacBattery
 
 Item {
     id: lockScreenUi
@@ -134,7 +131,7 @@ Item {
 
     RejectPasswordAnimation {
         id: rejectPasswordAnimation
-        target: mainBlock
+        target: mainBlock.shakeItem
     }
 
     MouseArea {
@@ -142,7 +139,7 @@ Item {
 
         property bool uiVisible: false
         property bool seenPositionChange: false
-        property bool blockUI: containsMouse && (mainStack.depth > 1 || mainBlock.mainPasswordBox.text.length > 0 || Keyboards.KWinVirtualKeyboard.visible)
+        property bool blockUI: containsMouse && (mainStack.depth > 1 || mainBlock.helpOpen || mainBlock.mainPasswordBox.text.length > 0 || Keyboards.KWinVirtualKeyboard.visible)
 
         x: parent.x
         y: parent.y
@@ -151,7 +148,7 @@ Item {
         hoverEnabled: true
         cursorShape: uiVisible ? Qt.ArrowCursor : Qt.BlankCursor
         drag.filterChildren: true
-        onPressed: uiVisible = true;
+        onPressed: { uiVisible = true; mainBlock.helpOpen = false; }
         onPositionChanged: {
             uiVisible = seenPositionChange;
             seenPositionChange = true;
@@ -240,33 +237,15 @@ Item {
 
         Component.onCompleted: launchAnimation.start();
 
-        WallpaperFader {
-            anchors.fill: parent
-            state: lockScreenRoot.uiVisible ? "on" : "off"
-            mainStack: mainStack
-            footer: footer
-            clock: clock
-            alwaysShowClock: true
-
-            Component.onCompleted: source = wallpaper
-        }
-
-        // MacShell: "always on" look: once the password UI has faded out the wallpaper dims and only the clock, the
-        // date and the battery stay (any key or mouse movement brings the UI back)
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            opacity: lockScreenRoot.uiVisible ? 0 : 0.55
-            Behavior on opacity {
-                NumberAnimation { duration: 1400; easing.type: Easing.InOutQuad }
-            }
-        }
-
+        // MacShell: as on macOS the wallpaper stays sharp and bright, with or without the password field
         // MacShell: MacLock's look (0-ss/MacShell) inside KDE's own greeter, which keeps doing the locking and the password.
         // "u" = one pixel of a 1080p-high screen, as in MacLock
         readonly property real u: height / 1080
         FontLoader { id: macFont; source: Qt.resolvedUrl("OpenRunde-Semibold.otf") }
-        readonly property string fam: macFont.status === FontLoader.Ready ? macFont.name : "Inter"
+        readonly property string fam: {
+            for (const f of ["SF Pro Text", "SF Pro", "Inter"]) if (Qt.fontFamilies().indexOf(f) >= 0) return f;
+            return macFont.status === FontLoader.Ready ? macFont.name : "sans-serif";
+        }
         LockData { id: lockData }
 
         // the blurred album cover takes the wallpaper's place while the cover is big
@@ -294,33 +273,23 @@ Item {
         LockClock {
             id: clock
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(lockScreenRoot.height * (0.075 - 0.025 * squash))
+            y: Math.round(98 * lockScreenRoot.u - 0.025 * squash * lockScreenRoot.height)
             frame: lockScreenRoot; glassTex: glassTex
             cfg: lockData.clockCfg; u: lockScreenRoot.u; fam: lockScreenRoot.fam
             squash: mediaLoader.item ? mediaLoader.item.artT : 0
             pointer: lockScreenRoot.uiVisible ? Qt.point(lockScreenRoot.mouseX, lockScreenRoot.mouseY) : Qt.point(-1, -1)
         }
 
-        // battery, top right as in the menu bar
-        MacBattery.BatteryControlModel { id: macBattery }
-        Row {
-            anchors { right: parent.right; top: parent.top; rightMargin: 20 * lockScreenRoot.u; topMargin: 14 * lockScreenRoot.u }
-            visible: macBattery.hasInternalBatteries
-            spacing: 7 * lockScreenRoot.u
-            opacity: 0.9
-            Text { anchors.verticalCenter: parent.verticalCenter; text: (macBattery.pluggedIn ? "⚡︎ " : "") + macBattery.percent + "%"; color: "white"; font.family: lockScreenRoot.fam; font.pixelSize: 14 * lockScreenRoot.u; font.weight: Font.DemiBold }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 25 * lockScreenRoot.u; height: 13 * lockScreenRoot.u; radius: 4 * lockScreenRoot.u
-                color: "transparent"; border.width: Math.max(1, 1.2 * lockScreenRoot.u); border.color: Qt.rgba(1, 1, 1, 0.6)
-                Rectangle { x: 2.4 * lockScreenRoot.u; y: x; height: parent.height - 2 * x; width: Math.max(height * 0.4, (parent.width - 2 * x) * macBattery.percent / 100); radius: 2 * lockScreenRoot.u; color: macBattery.pluggedIn ? "#34C759" : (macBattery.percent <= 20 ? "#FF453A" : "white") }
-                Rectangle { anchors { left: parent.right; leftMargin: 1; verticalCenter: parent.verticalCenter } width: 2 * lockScreenRoot.u; height: 5 * lockScreenRoot.u; radius: width / 2; color: Qt.rgba(1, 1, 1, 0.6) }
-            }
+        LockStatus {
+            anchors.right: parent.right; anchors.rightMargin: 26 * lockScreenRoot.u
+            y: 27 * lockScreenRoot.u - height / 2
+            u: lockScreenRoot.u; fam: lockScreenRoot.fam
+            onUsed: { lockScreenRoot.uiVisible = true; fadeoutTimer.restart(); }
         }
         LockNotifications {
-            anchors { right: parent.right; rightMargin: 18 * lockScreenRoot.u }
-            y: 48 * lockScreenRoot.u
-            width: 340 * lockScreenRoot.u
+            anchors { right: parent.right; rightMargin: 19 * lockScreenRoot.u }
+            y: 57 * lockScreenRoot.u
+            width: 400 * lockScreenRoot.u
             frame: lockScreenRoot; glassTex: glassTex; u: lockScreenRoot.u; fam: lockScreenRoot.fam
             notifs: lockData.notifs
             onActivated: { lockScreenRoot.uiVisible = true; mainBlock.mainPasswordBox.forceActiveFocus(); }
@@ -357,18 +326,12 @@ Item {
                 left: parent.left
                 right: parent.right
             }
-            y: Math.round(lockScreenRoot.height * 0.335)   // MacShell: the user and password sit low on the screen
-            height: lockScreenRoot.height + Kirigami.Units.gridUnit * 3
+            height: lockScreenRoot.height
             focus: true //StackView is an implicit focus scope, so we need to give this focus so the item inside will have it
-
-            // this isn't implicit, otherwise items still get processed for the scenegraph
-            visible: opacity > 0
 
             initialItem: MainBlock {
                 id: mainBlock
                 lockScreenUiVisible: lockScreenRoot.uiVisible
-
-                showUserList: userList.y + mainStack.y > 0
 
                 StackView.onStatusChanged: {
                     // prepare for presenting again to the user
@@ -459,31 +422,27 @@ Item {
                     }
                 }
 
-                actionItems: [
-                    ActionButton {
-                        Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-                        text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Slee&p")
-                        icon.name: "system-suspend"
-                        onClicked: sessionManagement.suspend()
-                        visible: sessionManagement.canSuspend
-                    },
-                    ActionButton {
-                        Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-                        text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "&Hibernate")
-                        icon.name: "system-suspend-hibernate"
-                        onClicked: sessionManagement.hibernate()
-                        visible: sessionManagement.canHibernate
-                    },
-                    ActionButton {
-                        Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
-                        text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Switch &User")
-                        icon.name: "system-switch-user"
-                        onClicked: {
-                            sessionManagement.switchUser();
-                        }
-                        visible: sessionManagement.canSwitchUser
-                    }
-                ]
+                u: lockScreenRoot.u; fam: lockScreenRoot.fam
+                frame: lockScreenRoot; glassTex: glassTex
+                hasFingerprint: lockData.fingerprint
+                lift: Keyboards.KWinVirtualKeyboard.visible ? lockScreenRoot.height * 0.42 : 0
+                onWake: { lockScreenRoot.uiVisible = true; fadeoutTimer.restart(); }
+                helpItems: {
+                    const l = [{ text: Keyboards.KWinVirtualKeyboard.visible ? "Hide On-Screen Keyboard" : "On-Screen Keyboard", run: () => lockScreenRoot.toggleKeyboard() }];
+                    if (sessionManagement.canSwitchUser) l.push({ text: "Switch User\u2026", run: () => sessionManagement.switchUser() });
+                    if (sessionManagement.canSuspend) l.push({ text: "Sleep", run: () => sessionManagement.suspend() });
+                    if (sessionManagement.canHibernate) l.push({ text: "Hibernate", run: () => sessionManagement.hibernate() });
+                    return l;
+                }
+            }
+        }
+        function toggleKeyboard() {
+            if (Keyboards.KWinVirtualKeyboard.visible) {
+                Keyboards.KWinVirtualKeyboard.active = false;
+            } else {
+                // Otherwise the password field loses focus and on-screen keyboard keystrokes get eaten
+                mainBlock.mainPasswordBox.forceActiveFocus();
+                Keyboards.KWinVirtualKeyboard.forceActivate();
             }
         }
 
@@ -510,82 +469,6 @@ Item {
                 bottom: parent.bottom
                 bottomMargin: Kirigami.Units.gridUnit
             }
-        }
-
-        // Note: Containment masks stretch clickable area of their buttons to
-        // the screen edges, essentially making them adhere to Fitts's law.
-        // Due to virtual keyboard button having an icon, buttons may have
-        // different heights, so fillHeight is required.
-        //
-        // Note for contributors: Keep this in sync with SDDM Main.qml footer.
-        RowLayout {
-            id: footer
-            anchors {
-                bottom: parent.bottom
-                left: parent.left
-                right: parent.right
-                margins: Kirigami.Units.smallSpacing
-            }
-            spacing: Kirigami.Units.smallSpacing
-
-            PlasmaComponents3.ToolButton {
-                id: virtualKeyboardButton
-
-                focusPolicy: Qt.TabFocus
-                text: i18ndc("plasma_shell_org.kde.plasma.desktop", "Button to show/hide virtual keyboard", "Virtual Keyboard")
-                icon.name: Keyboards.KWinVirtualKeyboard.visible ? "input-keyboard-virtual-on" : "input-keyboard-virtual-off"
-                onClicked: {
-                    if (Keyboards.KWinVirtualKeyboard.visible) {
-                        Keyboards.KWinVirtualKeyboard.active = false;
-                    } else {
-                        // Otherwise the password field loses focus and on-screen keyboard
-                        // keystrokes get eaten
-                        mainBlock.mainPasswordBox.forceActiveFocus();
-                        Keyboards.KWinVirtualKeyboard.forceActivate();
-                    }
-                }
-
-                Layout.fillHeight: true
-                containmentMask: Item {
-                    parent: virtualKeyboardButton
-                    anchors.fill: parent
-                    anchors.leftMargin: -footer.anchors.margins
-                    anchors.bottomMargin: -footer.anchors.margins
-                }
-            }
-
-            PlasmaComponents3.ToolButton {
-                id: keyboardButton
-
-                focusPolicy: Qt.TabFocus
-                Accessible.description: i18ndc("plasma_shell_org.kde.plasma.desktop", "Button to change keyboard layout", "Switch layout")
-                icon.name: "input-keyboard"
-
-                PW.KeyboardLayoutSwitcher {
-                    id: keyboardLayoutSwitcher
-
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
-                }
-
-                text: keyboardLayoutSwitcher.layoutNames.longName
-                onClicked: keyboardLayoutSwitcher.keyboardLayout.switchToNextLayout()
-
-                visible: keyboardLayoutSwitcher.hasMultipleKeyboardLayouts
-
-                Layout.fillHeight: true
-                containmentMask: Item {
-                    parent: keyboardButton
-                    anchors.fill: parent
-                    anchors.leftMargin: virtualKeyboardButton.visible ? 0 : -footer.anchors.margins
-                    anchors.bottomMargin: -footer.anchors.margins
-                }
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
         }
     }
 }

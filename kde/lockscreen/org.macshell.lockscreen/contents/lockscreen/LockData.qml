@@ -9,7 +9,8 @@ Item {
     id: data
     property var clockCfg: ({})
     property var notifs: []
-    readonly property string cmd: "cat \"$HOME/.config/macbar/settings.json\" 2>/dev/null; printf '\\n@@\\n'; cat \"$HOME/.cache/macshell/lock-notifs.json\" 2>/dev/null"
+    property bool fingerprint: false      // fprintd is installed (KDE offers the fingerprint even without it)
+    readonly property string cmd: "cat \"$HOME/.config/macbar/settings.json\" 2>/dev/null; printf '\\n@@\\n'; cat \"$HOME/.cache/macshell/lock-notifs.json\" 2>/dev/null; printf '\\n@@\\n'; ls /usr/share/dbus-1/system-services/net.reactivated.Fprint.service 2>/dev/null"
     function load() { src.disconnectSource(cmd); src.connectSource(cmd); }
     P5Support.DataSource {
         id: src
@@ -21,6 +22,7 @@ Item {
                 const s = JSON.parse(p[0]);
                 data.clockCfg = { f: s.lockClockFont, w: s.lockClockWeight, m: s.lockClockMaterial, i: s.lockClockIntensity, c: s.lockClockTint, d: s.lockClockDate, use24h: s.use24h };
             } catch (e) {}
+            data.fingerprint = String(p[2] || "").trim() !== "";
             try { const n = JSON.parse(p[1]); data.notifs = Array.isArray(n) ? n : []; } catch (e) { data.notifs = []; }
         }
     }

@@ -316,14 +316,15 @@ Scope {
     }
     property bool lockArtBackground: true     // lock screen: blurred album art as the background while the cover is enlarged
     // lock screen clock (Settings → Lock Screen → Clock); MacLock reads these when it starts
-    property string lockClockStyle: "glass"   // preset last picked: glass | classic | serif | liquid | thin | custom
-    property string lockClockFont: "rounded"   // rounded | serif | inter
-    property int lockClockWeight: 680
+    property string lockClockStyle: onKde ? "macos" : "glass"   // preset last picked: macos | glass | classic | serif | liquid | thin | custom
+    property string lockClockFont: onKde ? "inter" : "rounded"   // rounded | serif | inter
+    property int lockClockWeight: onKde ? 620 : 680
     property string lockClockMaterial: "glass"   // solid (Apple's vibrancy) | glass (Liquid Glass)
-    property real lockClockIntensity: 0.6        // solid: how bright / opaque; glass: clear (0) … frosted (1)
+    property real lockClockIntensity: onKde ? 0.8 : 0.6        // solid: how bright / opaque; glass: clear (0) … frosted (1)
     property string lockClockTint: "#FFFFFF"
-    property string lockClockDate: "long"        // long ("Friday, October 16") | short ("Fri Oct 16")
+    property string lockClockDate: onKde ? "short" : "long"        // long ("Friday, October 16") | short ("Fri Oct 16")
     readonly property var lockClockPresets: ({
+        macos:   { f: "inter",     w: 620, m: "glass", i: 0.8,  d: "short" },
         glass:   { f: "rounded",   w: 680, m: "glass", i: 0.6,  d: "long" },
         classic: { f: "rounded",   w: 600, m: "solid", i: 0.8,  d: "long" },
         serif:   { f: "serif",     w: 560, m: "solid", i: 0.85, d: "short" },
@@ -4690,7 +4691,7 @@ Scope {
         // "Telegram Desktop" calls itself just "Telegram" in its launcher
         if (!e && / desktop$/i.test(app)) { try { e = DesktopEntries.heuristicLookup(app.replace(/ desktop$/i, "")); } catch (err2) { e = null; } }
         var nm = (e && e.icon) ? e.icon : app.toLowerCase();
-        return Quickshell.iconPath(nm, true) || "";
+        return Quickshell.iconPath(nm, true) || (e && e.icon ? e.icon : "");
     }
     function lockNotifWrite() {
         var out = [], n = Math.min(notifUnread, notifHist.count, 20);
