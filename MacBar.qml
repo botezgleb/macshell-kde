@@ -5501,6 +5501,7 @@ Scope {
                     }
                     function onSubRequest(n) {
                         if (!ui.toastScreen) return;
+                        if (ui.pop === "cc") { ui.ccPage = ["", "wifi", "bt", "sound"][n] || ""; return; }
                         if (ui.pop === "vol") { volPop.more = !volPop.more; return; }
                         if (ui.pop === "bt" && btLoad.item) { btLoad.item.othersOpen = !btLoad.item.othersOpen; return; }
                         if (ui.pop === "notif") { notifPop.toggleGroup(n); return; }
@@ -8590,7 +8591,7 @@ Scope {
                     id: cc
                     z: 10
                     width: 300
-                    height: ui.ccPage === "" ? ccCol.height : (ui.ccPage === "wifi" ? ccWifiPage.height : ccBtPage.height)
+                    height: ui.ccPage === "" ? ccCol.height : (ui.ccPage === "wifi" ? ccWifiPage.height : ui.ccPage === "sound" ? ccSoundPage.height : ccBtPage.height)
                     x: Math.max(8, ui.width - width - 10)
                     y: root.barH + 8
                     // opening (ColorOS 17): the panel springs out from the Control Center button, overshoots a little and
@@ -9069,7 +9070,7 @@ Scope {
                                 x: 12; y: 28
                                 width: parent.width - 24 - 36
                                 value: root.muted ? 0 : root.volume
-                                leftKind: "speaker"; leftLevel: 1
+                                leftKind: "speaker"; leftLevel: root.muted ? 0 : 1
                                 rightKind: "speaker"; rightLevel: 3
                                 onMoved: v => root.setVolume(v)
                             }
@@ -9078,10 +9079,11 @@ Scope {
                                 d: 28
                                 glass: false
                                 x: parent.width - 12 - 28; y: 28
-                                kind: "speaker"; level: root.muted ? 0 : 3
-                                on: root.muted
-                                onClicked: root.toggleMute()
+                                // macOS: where the sound goes; the button shows the current device and opens the list
+                                kind: root.sink ? root.audioKind(root.sink, true) : "speaker"; level: 3
+                                onClicked: ui.ccPage = "sound"
                             }
+                            MouseArea { x: 12; y: 28; width: 26; height: 28; onClicked: root.toggleMute() }     // the slider's left speaker mutes, as in the sound menu
                         }
                     }
 
@@ -9117,6 +9119,69 @@ Scope {
                             width: parent.width - 24
                             sourceComponent: wifiContent
                             onLoaded: { item.pp = ccPal; item.showBack = true; item.back.connect(function () { ui.ccPage = ""; }); }
+                        }
+                    }
+
+                    // Sound page: the output devices, opened by the button in the Sound tile
+                    Item {
+                        id: ccSoundPage
+                        readonly property bool shown: ui.ccPage === "sound"
+                        width: parent.width
+                        height: ccSndCol.height + 24
+                        opacity: shown ? 1 : 0
+                        visible: opacity > 0.01
+                        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        GGlass { visible: root.ccStyle !== "macos"; anchors.fill: parent; gx: ccg; cornerR: 26; thickness: 22; shadowAmt: 0.45 }
+                        CornerBorder { visible: root.ccStyle !== "macos"; z: 2; anchors.fill: parent; cornerR: 26; dark: ccg.dark; tint: ccg.borderTint; amount: ccg.borderAmount; lineW: 0.8 }
+                        MouseArea { anchors.fill: parent }
+                        Column {
+                            id: ccSndCol
+                            x: 12; y: 12
+                            width: parent.width - 24
+                            spacing: 4
+                            Item {
+                                width: parent.width; height: 32
+                                Item {
+                                    width: 30; height: parent.height
+                                    Glyph { anchors.centerIn: parent; width: 12; height: 12; kind: "chevL"; color: ccPal.fg }
+                                    MouseArea { anchors.fill: parent; onClicked: ui.ccPage = "" }
+                                }
+                                Text { x: 30; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Sound"); color: ccPal.fg; font.family: root.fontForWeight(Font.DemiBold, ccPal.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
+                            }
+                            Item {
+                                width: parent.width; height: 32
+                                CCSlider {
+                                    t: ccPal; gx: ccg
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width
+                                    value: root.muted ? 0 : root.volume
+                                    leftKind: "speaker"; leftLevel: root.volLevel
+                                    rightKind: "speaker"; rightLevel: 3
+                                    onMoved: v => root.setVolume(v)
+                                }
+                                MouseArea { width: 28; height: parent.height; onClicked: root.toggleMute() }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: ccPal.sep }
+                            Text { topPadding: 4; leftPadding: 6; text: I18n.tr("Output"); color: ccPal.fg2; font.family: root.fontForWeight(Font.DemiBold, ccPal.fam); font.pixelSize: 12; font.weight: Font.DemiBold }
+                            Repeater {
+                                model: root.audioOutputs
+                                delegate: AudioRow {
+                                    required property var modelData
+                                    t: ccPal
+                                    title: root.audioName(modelData, true)
+                                    kind: root.audioKind(modelData, true)
+                                    selected: root.sink !== null && root.sink !== undefined && root.sink.id === modelData.id
+                                    onClicked: root.chooseAudio(modelData)
+                                }
+                            }
+                            Text { visible: root.audioOutputs.length === 0; leftPadding: 6; text: I18n.tr("No output devices"); color: ccPal.fg2; font.family: root.fontForWeight(Font.Normal, ccPal.fam); font.pixelSize: 12 }
+                            Rectangle { width: parent.width; height: 1; color: ccPal.sep }
+                            Item {
+                                width: parent.width; height: 30
+                                Rectangle { anchors.fill: parent; radius: 12; color: ccPal.hover; visible: ccSsMa.containsMouse }
+                                Text { x: 6; anchors.verticalCenter: parent.verticalCenter; text: I18n.tr("Sound Settings\u2026"); color: ccPal.fg; font.family: root.fontForWeight(Font.DemiBold, ccPal.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
+                                MouseArea { id: ccSsMa; anchors.fill: parent; hoverEnabled: true; onClicked: { ui.pop = ""; root.openSettings("sound"); } }
+                            }
                         }
                     }
 
