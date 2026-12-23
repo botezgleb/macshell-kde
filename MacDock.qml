@@ -186,7 +186,7 @@ Scope {
     property int hPad: 10
     property int topPad: 8
     property int bottomPad: 9            // room under icons (running dots live here)
-    property int cornerRadius: 18
+    property int cornerRadius: 28            // KDE port: macOS Tahoe's nearly round ends (upstream: 18)
     readonly property real uiS: bar ? bar.uiScale : 1      // UI scale (Settings → Menu Bar): Settings / About windows follow it
     property int margin: 6
     property bool darkMode: true
@@ -2329,7 +2329,7 @@ Scope {
                             from: 0; to: 32; stepSize: 1
                             value: root.cornerRadius
                             leftLabel: I18n.tr("Square"); rightLabel: I18n.tr("Round")
-                            resetValue: 18
+                            resetValue: 28
                             onMoved: v => root.cornerRadius = Math.round(v)
                         }
                     }
@@ -4396,7 +4396,7 @@ Scope {
         Quickshell.execDetached(["sh", "-c", "rm -f \"$HOME/.config/maclock/settings.json\""]);
         desktopIcons = true; desktopIconSize = 48;
         iconSize = 52; magnification = 1.7; magnificationEnabled = true;
-        spacing = 6; margin = 6; cornerRadius = 18;
+        spacing = 6; margin = 6; cornerRadius = 28;
         darkMode = true; appearanceMode = "dark"; glassOpacity = 0.42; glassBlur = 5; glassLiquid = 1.0; dockStyle = "blur"; accent = "#0a84ff"; fontFamily = "Open Runde";
         iconTint = false; iconTintColor = "#0a84ff"; iconTintStrength = 1.0;
         hideMode = "smart"; hideDelay = 450; monitor = "";
@@ -4623,6 +4623,20 @@ Scope {
             return;
         }
         var wins = windowsFor(item.key);
+        // KDE port, as on macOS: a click brings the app's last used window forward (nothing happens when it is in front already);
+        // minimized windows stay in the Dock unless there is no other window, then the last one comes out
+        if (wins.length > 0 && !forceNew && kdeWin) {
+            var cls = kdeWin.clients || [], best = null, bestS = 1e9;
+            for (var wi = 0; wi < wins.length; wi++) {
+                if (wins[wi].activated && !wins[wi].minimized) return;
+                var fh = 999;
+                for (var ci = 0; ci < cls.length; ci++) if (cls[ci].address === wins[wi].address) { fh = cls[ci].focusHistoryID; break; }
+                var sc = fh + (wins[wi].minimized ? 10000 : 0);
+                if (sc < bestS) { bestS = sc; best = wins[wi]; }
+            }
+            best.activate();
+            return;
+        }
         if (wins.length > 0 && !forceNew) {
             var idx = -1;
             for (var i = 0; i < wins.length; i++) if (wins[i].activated) idx = i;
@@ -4801,12 +4815,15 @@ Scope {
         var appsItem = { kind: "app", key: "__apps", name: I18n.tr("Apps"), icon: Quickshell.iconPath("view-app-grid", true) !== "" ? "view-app-grid" : appsIconPath,
                          entry: null, running: false, pinned: false, special: "apps" };
         var appsPlaced = false;
-        for (var p = 0; p < pinned.length; p++) {
-            if (String(pinned[p]) === "__apps") {
+        // KDE port: as on macOS the Apps icon stands next to Finder unless it was dragged somewhere else
+        var pins = pinned;
+        if (onKde && !pins.some(function (v) { return String(v) === "__apps"; })) { pins = pinned.slice(); pins.splice(1, 0, "__apps"); }
+        for (var p = 0; p < pins.length; p++) {
+            if (String(pins[p]) === "__apps") {
                 if (!appsPlaced) { appsItem.pinned = true; list.push(appsItem); appsPlaced = true; }
                 continue;
             }
-            var e = DesktopEntries.byId(pinId(pinned[p]));
+            var e = DesktopEntries.byId(pinId(pins[p]));
             if (!e) continue;
             var ek = e.id.toLowerCase();
             if (seen[ek]) continue;
@@ -4855,7 +4872,7 @@ Scope {
         // [apps…] | [windows…] | Apps (Spotlight's application list) | Trash
         list.push({ kind: "sep", key: "sep:win" });
         for (var wj = 0; wj < winItems.length; wj++) list.push(winItems[wj]);
-        if (winItems.length > 0) list.push({ kind: "sep", key: "sep:trash" });
+        if (winItems.length > 0 && !onKde) list.push({ kind: "sep", key: "sep:trash" });      // macOS: minimized windows and the Trash are one section
         if (!appsPlaced) list.push(appsItem);
         if (showTrash) {
             list.push({ kind: "app", key: "__trash", name: "Trash", icon: "user-trash",
@@ -5066,6 +5083,19 @@ Scope {
     // As on macOS: the Dock keeps its own strip (see exclusiveZone), so ordinary windows never push it away; it hides
     // only where a window is full screen on the current desktop (a full-screen Space, a game, F11) and comes back when
     // the pointer touches the bottom edge.
+    // unread counts the apps publish (the LauncherEntry signal, passed on by the bridge): Dock key -> number
+    property var badges: ({})
+    Connections {
+        target: root.kdeWin
+        function onKdeEvent(name, value) {
+            if (name !== "badge" || !value || !value.app) return;
+            var b = {}, k;
+            for (k in root.badges) b[k] = root.badges[k];
+            k = root.keyOf(root.pinId(value.app));
+            if (value.count > 0) b[k] = value.count; else delete b[k];
+            root.badges = b;
+        }
+    }
     readonly property var kdeWin: (hub && hub.kwin && hub.isHypr === false) ? hub.kwin : null
     Connections {
         target: root.kdeWin
@@ -5891,10 +5921,10 @@ Scope {
                     width: row.width + root.hPad * 2
                     height: root.bgHeight
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: ui.height - root.margin - height + (ui.tucked ? height + root.margin + 6 : 0)
-                    // macOS auto-hide, measured frame by frame from a 60 fps recording: an even ease-in-out
-                    // (InOutQuad fits best), ~470 ms to slide away and ~580 ms to come back (was 240 ms OutCubic)
-                    Behavior on y { NumberAnimation { duration: ui.tucked ? 470 : 580; easing.type: Easing.InOutQuad } }
+                    y: ui.height - root.margin - height + (ui.tucked ? (height + root.margin + 6) * 1.4 : 0)
+                    // measured frame by frame from a 60 fps recording of macOS switching to / from a full-screen Space: it starts
+                    // gently and leaves at full speed (it goes on well past the edge); coming back it is fast at once and settles softly
+                    Behavior on y { NumberAnimation { duration: ui.tucked ? 550 : 700; easing.type: ui.tucked ? Easing.InOutQuad : Easing.OutQuart } }
 
                     // ── Apple Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
                     Loader {
@@ -6043,6 +6073,7 @@ Scope {
                         anchors.fill: parent      // no z: stays below the icon row, so magnified icons are drawn over the border
                         cornerR: root.cornerRadius
                         dark: root.dockDark
+                        visible: !root.onKde
                         tint: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
                         outline: false      // no dark hairline / shade around the dock
                     }
@@ -6118,10 +6149,10 @@ Scope {
                             anchors.fill: parent
                             cornerR: root.cornerRadius
                             dark: root.dockDark
-                            tint: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
-                            // dockCcGlass: the Control Center's border (amount 1, 0.8 px line)
-                            amount: root.dockCcGlass ? 1 : 0.12
-                            lineW: root.dockCcGlass ? 0.8 : 0.35
+                            // KDE port: a thin neutral line, as measured on macOS (was the wallpaper's colour and three times as strong)
+                            tint: root.onKde ? "white" : (root.bar ? root.bar.menuBorderColor : "#8A9AB5")
+                            amount: root.dockCcGlass ? 0.32 : 0.12
+                            lineW: root.dockCcGlass ? 1 : 0.35
                             fade: !root.dockCcGlass
                         }
                     }
@@ -6201,9 +6232,9 @@ Scope {
                                 Rectangle {
                                     visible: cell.isSep
                                     width: 1
-                                    height: root.iconSize * 0.85
+                                    height: root.iconSize * (root.onKde ? 1 : 0.85)
                                     anchors.centerIn: parent
-                                    color: root.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22)
+                                    color: root.dockDark ? Qt.rgba(1, 1, 1, root.onKde ? 0.2 : 0.28) : Qt.rgba(0, 0, 0, 0.22)
                                 }
 
                                 Image {
@@ -6344,10 +6375,31 @@ Scope {
                                     mipmap: true
                                 }
 
+                                // KDE port: macOS' red unread badge
+                                Rectangle {
+                                    readonly property int n: !cell.isSep && cell.modelData.kind === "app" && cell.modelData.running ? (root.badges[cell.modelData.key] || 0) : 0
+                                    visible: n > 0
+                                    height: Math.round(img.width * 0.4)
+                                    width: Math.max(height, badgeText.implicitWidth + height * 0.5)
+                                    radius: height / 2
+                                    color: "#FF3B30"
+                                    x: img.x + img.width * 0.88 - width + height / 2
+                                    y: img.y + img.height * 0.13 - height / 2
+                                    Text {
+                                        id: badgeText
+                                        anchors.centerIn: parent
+                                        text: parent.n > 9999 ? "9999+" : parent.n
+                                        color: "white"
+                                        font.family: root.fontForWeight(Font.Medium, root.fontFamily)
+                                        font.weight: Font.Medium
+                                        font.pixelSize: Math.round(parent.height * 0.62)
+                                    }
+                                }
+
                                 Rectangle {
                                     visible: !cell.isSep && cell.modelData.running && root.showIndicators
                                     width: 4; height: 4; radius: 2
-                                    color: root.dockDark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.6)
+                                    color: root.dockDark ? Qt.rgba(1, 1, 1, root.onKde ? 0.6 : 0.85) : Qt.rgba(0, 0, 0, 0.6)
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: cell.height + 3
                                 }

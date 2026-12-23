@@ -34,17 +34,17 @@ Item {
 
     function publish() {
         var d = root, step = d.iconSize + d.spacing, sepStep = d.sepWidth + d.spacing;
-        var its = d.items || [], tiles = {}, icons = {}, last = null, apps = null, i, it;
+        var its = d.items || [], tiles = {}, icons = {}, last = null, trash = null, i, it;
         function left(o) { return refLeft + o.nA * step + o.nS * sepStep; }
         for (i = 0; i < its.length; i++) {
             it = its[i];
             if (it.leaving) continue;
             if (it.kind === "win" && it.tl) { tiles[String(it.tl.address)] = left(it); last = it; }
-            else if (it.kind === "app" && it.special === "apps") apps = it;
+            else if (it.kind === "app" && it.special === "trash") trash = it;
             else if (it.kind === "app" && !it.special) icons[it.key] = left(it);
         }
-        // the row is centred: a new tile (and, for the first one, its separator) pushes everything before it left by half its width
-        var next = last ? left(last) + step - step / 2 : (apps ? left(apps) - (step + sepStep) / 2 : width / 2);
+        // the row is centred: a new tile, just before the Trash, pushes everything before it left by half its width
+        var next = trash ? left(trash) - step / 2 : (last ? left(last) + step / 2 : width / 2);
         for (i = 0; i < tm.count; i++) {
             var ix = tm.index(i, 0);
             var ids = tm.data(ix, TM.AbstractTasksModel.WinIdList);

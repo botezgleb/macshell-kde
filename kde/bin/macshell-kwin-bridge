@@ -901,6 +901,17 @@ def main():
     add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, quit_)
     add(GLib.PRIORITY_DEFAULT, signal.SIGINT, quit_)
     br.start()
+
+    def launcher_entry(uri, props):
+        """Unread counts (com.canonical.Unity.LauncherEntry, sent by Telegram, Discord, Thunderbird...) for the Dock's badges."""
+        app = re.sub(r"^application://", "", str(uri))
+        app = re.sub(r"\.desktop$", "", app)
+        if "count" in props or "count-visible" in props:
+            n, vis = counts.get(app, (0, False))
+            counts[app] = (int(props.get("count", n)), bool(props.get("count-visible", vis)))
+            emit("badge", {"app": app, "count": counts[app][0] if counts[app][1] else 0})
+    counts = {}
+    bus.add_signal_receiver(launcher_entry, signal_name="Update", dbus_interface="com.canonical.Unity.LauncherEntry")
     standins = install_standins(bus)
     try:
         br.vkbd = VKbd()
