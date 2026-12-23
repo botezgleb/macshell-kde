@@ -5241,7 +5241,7 @@ Scope {
                 }
                 Rectangle {
                     id: fsTitle
-                    z: 50
+                    z: 4           // under the click-away layer (5) and the popovers (10): it covered the top of the Control Center
                     visible: win.fsMode
                     y: root.barH
                     width: parent.width; height: win.fsTitleH
