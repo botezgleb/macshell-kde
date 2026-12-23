@@ -3250,7 +3250,10 @@ Scope {
     IpcHandler {
         target: "bar"
         function pop(name: string, x: int): void { root.popRequest(name, x); }
+        // full-screen Space: slide the menu bar + title strip in (true) / out (false), as resting the pointer at the top does
+        function fs(show: bool): void { root.fsRequest(show); }
     }
+    signal fsRequest(bool show)
     IpcHandler {
         target: "controlcenter"
         function toggle(): void { root.ccRequest(true); }
@@ -5172,14 +5175,123 @@ Scope {
             exclusiveZone: root.barEnabled ? root.barH : 0
 
             WlrLayershell.namespace: "macbar"
-            WlrLayershell.layer: WlrLayer.Top
+            // KDE port: above the app on a full-screen Space (it slides in from the top edge there, see fsRevealer)
+            WlrLayershell.layer: win.fsMode ? WlrLayer.Overlay : WlrLayer.Top
             WlrLayershell.keyboardFocus: ((ui.pop === "wifi" || (ui.pop === "cc" && ui.ccPage === "wifi")) && ui.wifiPrompt !== "") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-            mask: Region { item: maskItem; Region { item: toastMask } }
+            mask: Region { item: win.fsMode && !win.fsShown ? fsHot : maskItem; Region { item: toastMask } Region { item: fsTitleMask } }
+
+            // ── KDE port: macOS full-screen Space ──
+            // The window that is full screen on this screen's current desktop, if that desktop is one of MacShell's Spaces.
+            readonly property var fsClient: {
+                var kw = root.hub ? root.hub.kwin : null;
+                if (!root.onKde || !kw) return null;
+                var g = kw.generation, ws = kw.workspaces || [], d = kw.desktop, mons = kw.monitors || [], cl = kw.clients || [];
+                var cur = null;
+                for (var i = 0; i < ws.length; i++) if (ws[i].id === d) cur = ws[i];
+                if (!cur || !cur.space) return null;
+                var monId = -1;
+                for (var m = 0; m < mons.length; m++) if (mons[m].name === win.modelData.name) monId = mons[m].id;
+                for (var c = 0; c < cl.length; c++) {
+                    var w = cl[c];
+                    if (w.fullscreen === 2 && !w.hidden && w.workspace && w.workspace.id === d && (monId < 0 || w.monitor === monId)) return w;
+                }
+                return null;
+            }
+            readonly property bool fsMode: fsClient !== null
+            property bool fsShown: false
+            readonly property real fsTitleH: 28
+            onFsModeChanged: { fsShown = false; fsShowT.stop(); fsHideT.stop(); }
+            Connections { target: root; function onFsRequest(show) { if (win.fsMode) win.fsShown = show; } }
+            // the pointer has to rest at the top edge a moment (as on macOS); the bar goes again once it has left both strips
+            Timer { id: fsShowT; interval: 220; onTriggered: win.fsShown = true }
+            Timer { id: fsHideT; interval: 450; onTriggered: if (!fsAreaHover.hovered && ui.pop === "") win.fsShown = false }
+            Connections { target: ui; function onPopChanged() { if (win.fsMode && ui.pop === "" && !fsAreaHover.hovered) fsHideT.restart(); } }
+            Item {
+                id: fsHot
+                width: parent.width; height: win.fsMode ? 2 : 0
+                HoverHandler {
+                    enabled: win.fsMode
+                    onHoveredChanged: if (hovered) fsShowT.restart(); else fsShowT.stop()
+                }
+            }
+            Item {   // input region of the title strip while it is shown
+                id: fsTitleMask
+                y: root.barH
+                width: parent.width; height: win.fsMode && win.fsShown ? win.fsTitleH : 0
+            }
 
             Item {
                 id: ui
-                anchors.fill: parent
+                x: 0; width: parent.width; height: parent.height
+                y: win.fsMode && !win.fsShown ? -(root.barH + win.fsTitleH + 6) : 0
+                Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.InOutQuad } }
+
+                // full-screen Space: the bar gets an opaque backing (the app is right under it) and the window's own title
+                // bar with its buttons slides in under it, as on macOS
+                Rectangle {
+                    z: -50
+                    visible: win.fsMode
+                    width: parent.width; height: root.barH
+                    color: root.panelDarkMode ? "#1e1e20" : "#ececee"
+                }
+                Rectangle {
+                    id: fsTitle
+                    z: 50
+                    visible: win.fsMode
+                    y: root.barH
+                    width: parent.width; height: win.fsTitleH
+                    color: root.panelDarkMode ? "#2a2a2c" : "#f4f4f6"
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.panelDarkMode ? Qt.rgba(0, 0, 0, 0.5) : Qt.rgba(0, 0, 0, 0.15) }
+                    Row {
+                        id: fsLights
+                        x: 12; anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+                        Repeater {
+                            model: [ { c: "#FF5F57", g: "\u00D7", act: "close" }, { c: "#FEBC2E", g: "\u2212", act: "" }, { c: "#28C840", g: "\u2199", act: "exit" } ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 13; height: 13; radius: 6.5
+                                // minimise is not available in full screen (greyed, as on macOS)
+                                color: modelData.act === "" ? (root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.15)) : modelData.c
+                                TLGlyph {
+                                    anchors.centerIn: parent; width: 9; height: 9
+                                    kind: modelData.act === "exit" ? "↙" : modelData.g
+                                    visible: lightsHover.hovered && modelData.act !== ""
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: modelData.act !== ""
+                                    onClicked: {
+                                        var c = win.fsClient, kw = root.hub ? root.hub.kwin : null;
+                                        if (!c || !kw) return;
+                                        win.fsShown = false;
+                                        if (modelData.act === "close") kw.dispatch("close", c.address);
+                                        else kw.dispatch("fullscreen", c.address);       // leaving full screen ends the Space
+                                    }
+                                }
+                            }
+                        }
+                        HoverHandler { id: lightsHover }
+                    }
+                    Text {
+                        x: fsLights.x + fsLights.width + 14
+                        width: parent.width - x - 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: win.fsClient ? win.fsClient.title : ""
+                        elide: Text.ElideRight
+                        color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.85)
+                        font.family: root.fontForWeight(Font.DemiBold, root.fontFamily); font.pixelSize: 13; font.weight: Font.DemiBold
+                    }
+                }
+                Item {   // pointer anywhere on the bar or the title strip keeps them shown
+                    width: parent.width; height: root.barH + win.fsTitleH
+                    HoverHandler {
+                        id: fsAreaHover
+                        enabled: win.fsMode && win.fsShown
+                        onHoveredChanged: if (hovered) fsHideT.stop(); else fsHideT.restart()
+                    }
+                }
 
                 property string pop: ""          // "", apple, app, file, edit, view, window, help, cc, cal
                 // Notification Center as on a Mac: the clock opens the notifications with the calendar under them

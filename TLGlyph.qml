@@ -5,7 +5,7 @@ import QtQuick
 
 Canvas {
     id: g
-    property string kind: "×"          // "×" close · "−" minimise · "↗" full screen
+    property string kind: "×"          // "×" close · "−" minimise · "↗" full screen · "↙" exit full screen
     antialiasing: true
     renderTarget: Canvas.Image
     onKindChanged: requestPaint()
@@ -29,6 +29,14 @@ Canvas {
             c.beginPath();
             c.moveTo(w * 0.27, h * 0.5); c.lineTo(w * 0.73, h * 0.5);
             c.stroke();
+        } else if (kind === "↙") {          // exit full screen: the two triangles point in, toward the centre
+            c.fillStyle = Qt.rgba(0.0, 0.40, 0.0, 0.9);
+            c.beginPath();
+            c.moveTo(w * 0.53, h * 0.47); c.lineTo(w * 0.53, h * 0.20); c.lineTo(w * 0.80, h * 0.47);
+            c.closePath(); c.fill();
+            c.beginPath();
+            c.moveTo(w * 0.47, h * 0.53); c.lineTo(w * 0.47, h * 0.80); c.lineTo(w * 0.20, h * 0.53);
+            c.closePath(); c.fill();
         } else {
             c.fillStyle = Qt.rgba(0.0, 0.40, 0.0, 0.9);
             c.beginPath();                 // top right, pointing up and out
