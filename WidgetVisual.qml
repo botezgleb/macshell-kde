@@ -84,6 +84,7 @@ Item {
         Component {
             id: clockVisual
             ClockWidget {
+                use24h: !!(host.hub && host.hub.bar && host.hub.bar.use24h)
                 scaleF: host.widgetScale
                 style: wstyle
                 size: wsize

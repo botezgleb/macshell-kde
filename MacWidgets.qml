@@ -526,6 +526,7 @@ Scope {
     function hourLabel(iso, first) {
         if (first) return "Now";
         var h = parseInt(iso.substr(11, 2));
+        if (hub && hub.bar && hub.bar.use24h) return ("0" + h).slice(-2);      // as macOS writes it with a 24-hour clock
         return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? "AM" : "PM");
     }
     function dayLabel(iso, i) {

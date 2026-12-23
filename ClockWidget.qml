@@ -95,7 +95,10 @@ Item {
         onTriggered: w.now = new Date()
     }
 
+    property bool use24h: false         // the menu bar's 24-hour setting
+
     readonly property string liveTime: {
+        if (w.use24h) return Qt.formatDateTime(w.now, "HH:mm");
         var hour = w.now.getHours() % 12
         if (hour === 0)
             hour = 12
