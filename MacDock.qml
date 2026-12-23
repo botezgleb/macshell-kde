@@ -4761,6 +4761,7 @@ Scope {
             m.push({ kind: "sep" });
             m.push({ kind: "item", label: I18n.tr("Quit"), run: function () {
                 var ws = windowsFor(item.key);
+                if (root.onKde && root.hub && root.hub.kwin) { root.hub.kwin.quit(ws.map(function (w) { return w.address; }), item.name); return; }
                 var closeAll = function () { for (var j = 0; j < ws.length; j++) { try { if (ws[j]) ws[j].close(); } catch (err) { } } };
                 if (root.hub) root.hub.closeQuietly(closeAll); else closeAll();
             } });

@@ -42,6 +42,73 @@ Scope {
                                  "Dispatch", "s", "macshell:" + verb + " " + addr + (arg !== undefined ? " " + arg : "")]);
     }
 
+    // Quit / Close Window: ask politely; if after 5 s the same windows are all still there and the app has opened no new
+    // one (a "Save changes?" dialog), it is probably hung: offer Force Quit, as macOS does. Never kills without a click.
+    property var _quits: []             // [{ addrs, pid, name, due }]
+    function quit(addrs, name) {
+        var byPid = {}, i, c;
+        for (i = 0; i < clients.length; i++) {
+            c = clients[i];
+            if (addrs.indexOf(c.address) < 0) continue;
+            if (!byPid[c.pid]) byPid[c.pid] = [];
+            byPid[c.pid].push(c.address);
+        }
+        for (i = 0; i < addrs.length; i++) dispatch("close", addrs[i]);
+        var q = _quits.slice();
+        for (var pid in byPid) {
+            pid = Number(pid);
+            if (!(pid > 1) || pid === Quickshell.processId) continue;       // the shell's own windows: close only
+            q = q.filter(function (e) { return e.pid !== pid; });
+            q.push({ addrs: byPid[pid], before: _addrsOf(pid), pid: pid, name: name || "", due: Date.now() + 5000 });
+        }
+        _quits = q;
+    }
+    // `qs ipc call windows quit 0x<address>`: what Quit in the menus does, for one window
+    IpcHandler {
+        target: "windows"
+        enabled: kw.enabled
+        function quit(address: string): void { var o = kw._objs[address]; if (o) kw.quit([address], o.appId); }
+    }
+    function _addrsOf(pid) {
+        var out = [];
+        for (var i = 0; i < clients.length; i++) if (clients[i].pid === pid) out.push(clients[i].address);
+        return out;
+    }
+    function _stillThere(q) {
+        var now = _addrsOf(q.pid);
+        return q.addrs.every(function (a) { return now.indexOf(a) >= 0; });
+    }
+    Timer {
+        interval: 500; repeat: true; running: kw._quits.length > 0 && !forceAsk.running
+        onTriggered: {
+            var keep = [], ask = null, t = Date.now();
+            for (var i = 0; i < kw._quits.length; i++) {
+                var q = kw._quits[i];
+                if (!kw._stillThere(q)) continue;                                                           // it is closing
+                if (kw._addrsOf(q.pid).some(function (a) { return q.before.indexOf(a) < 0; })) continue;    // it asks something
+                if (t < q.due || ask) { keep.push(q); continue; }
+                ask = q;
+            }
+            kw._quits = keep;
+            if (!ask) return;
+            forceAsk.target = ask;
+            var n = ask.name || "The application";
+            forceAsk.command = ["zenity", "--question", "--no-markup", "--default-cancel", "--title", "Force Quit", "--icon", "dialog-warning",
+                                "--ok-label", "Force Quit", "--cancel-label", "Cancel",
+                                "--text", "\u201c" + n + "\u201d is not responding.\n\nIf you force it to quit, unsaved changes will be lost."];
+            forceAsk.running = true;
+        }
+    }
+    Process {
+        id: forceAsk
+        property var target: null
+        onExited: (code, status) => {
+            var q = target; target = null;
+            // looked up again: the app may have gone (and its pid been reused) while the question was open
+            if (code === 0 && q && kw._stillThere(q)) Quickshell.execDetached(["kill", "-9", String(q.pid)]);
+        }
+    }
+
     function _make(addr) {
         var o = { address: addr, appId: "", title: "", activated: false, minimized: false, maximized: false, fullscreen: false,
                   wayland: null, screens: [] };

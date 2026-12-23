@@ -3214,7 +3214,7 @@ Scope {
         Quickshell.execDetached(["notify-send", "-a", "macbar", "About " + n, l.join("\n")]);
     }
     function forceQuitActive(aw) {
-        if (aw && aw.pid > 0) Quickshell.execDetached(["kill", "-9", String(Math.floor(aw.pid))]);
+        if (aw && aw.pid > 1 && aw.pid !== Quickshell.processId) Quickshell.execDetached(["kill", "-9", String(Math.floor(aw.pid))]);
     }
     function helpFor(id, n) {    // man page if there is one, otherwise a web search
         var c = (id || "").toLowerCase().replace(/[^a-z0-9._+-]/g, "");
@@ -3228,6 +3228,7 @@ Scope {
     function quitActive() {
         var tls = tlm.toplevels.values, mine = [];
         for (var i = 0; i < tls.length; i++) if (tls[i].appId === activeAppId) mine.push(tls[i]);
+        if (onKde && hub && hub.kwin) { hub.kwin.quit(mine.map(function (t) { return t.address; }), appName); return; }
         var go = function () { for (var j = 0; j < mine.length; j++) { try { if (mine[j]) mine[j].close(); } catch (err) { } } };
         if (hub && hub.closeQuietly) hub.closeQuietly(go); else go();     // live captures pause for a moment first
     }
@@ -3811,7 +3812,7 @@ Scope {
                     m.push(msep());
                     if (browser || files || editor) m.push(mi("Close Tab", "Ctrl+W", keys(["ctrl"], "w")));
                     if (term) m.push(mi("Close Tab", "Ctrl+Shift+W", keys(["ctrl", "shift"], "w")));
-                    m.push(mi("Close Window", "", function () { var go = disp('hl.dsp.window.close()'); if (hub && hub.closeQuietly) hub.closeQuietly(go); else go(); }));
+                    m.push(mi("Close Window", "", function () { if (root.onKde && aw && hub && hub.kwin) { hub.kwin.quit([aw.address], n); return; } var go = disp('hl.dsp.window.close()'); if (hub && hub.closeQuietly) hub.closeQuietly(go); else go(); }));
                 }
                 m.push(msep());
                 if (aw) m.push(mi("Screenshot Window", "", function () { root.shotWindow(aw); }));
@@ -3842,10 +3843,10 @@ Scope {
                 if (has) {
                     m.push(mi(fsMode === 2 ? "Exit Full Screen" : "Enter Full Screen", "", disp('hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })')));
                     m.push(msep());
-                    m.push(mchk("Floating", "", floating, disp('hl.dsp.window.float({ action = "toggle" })')));
+                    if (!root.onKde) m.push(mchk("Floating", "", floating, disp('hl.dsp.window.float({ action = "toggle" })')));      // KWin has no tiled mode
                     m.push(dis(mchk("Pin to All Workspaces", "", aw && aw.pinned === true, disp('hl.dsp.window.pin({ action = "toggle" })')), !floating));
                     m.push(dis(mi("Center Window", "", disp('hl.dsp.window.center()')), !floating));
-                    m.push(dis(mi("Toggle Split Direction", "", disp('hl.dsp.layout("togglesplit")')), floating));
+                    if (!root.onKde) m.push(dis(mi("Toggle Split Direction", "", disp('hl.dsp.layout("togglesplit")')), floating));
                     if (!term) {
                         m.push(msep());
                         m.push(mi("Actual Size", "Ctrl+0", keys(["ctrl"], "0")));
@@ -3867,7 +3868,7 @@ Scope {
                 if (has) {
                     m.push(mi("Minimize", "", disp('hl.dsp.window.move({ workspace = "special:minimized", follow = false })')));
                     m.push(mchk("Zoom", "", fsMode === 1, disp('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })')));
-                    m.push(mi(floating ? "Tile Window" : "Float Window", "", disp('hl.dsp.window.float({ action = "toggle" })')));
+                    if (!root.onKde) m.push(mi(floating ? "Tile Window" : "Float Window", "", disp('hl.dsp.window.float({ action = "toggle" })')));
                     m.push(msep());
                     m.push(mi("Move Window Left", "", disp('hl.dsp.window.move({ direction = "left" })')));
                     m.push(mi("Move Window Right", "", disp('hl.dsp.window.move({ direction = "right" })')));

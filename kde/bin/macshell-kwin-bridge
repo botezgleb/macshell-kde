@@ -67,6 +67,16 @@ def target_js(addr):
     return "const T = workspace.activeWindow;\n"
 
 
+# Full-screen Spaces and Zoom live in kwin-bridge.js (it keeps the Spaces); one-shot scripts reach it through its shortcuts.
+def shortcut_js(name):
+    return ("workspace.activeWindow = T; callDBus('org.kde.kglobalaccel', '/component/kwin', "
+            "'org.kde.kglobalaccel.Component', 'invokeShortcut', %s);" % js_str(name))
+
+
+ZOOM_JS = shortcut_js("MacShell zoom")
+FULLSCREEN_JS = "if (T.fullScreen) T.fullScreen = false; else { %s }" % shortcut_js("MacShell fullscreen space")
+
+
 def translate(expr):
     """Hyprland dispatch / eval string -> JS body (or None when there is nothing to do on KWin)."""
     e = expr.strip()
@@ -82,8 +92,8 @@ def translate(expr):
             "unminimize": "show(T);",
             "setminimized": "T.minimized = %s;" % ("true" if arg in ("1", "true") else "false"),
             "togglemin": "if (T.minimized || workspace.activeWindow !== T) show(T); else T.minimized = true;",
-            "fullscreen": "T.fullScreen = !T.fullScreen;",
-            "maximize": "workspace.activeWindow = T; workspace.slotWindowMaximize();",
+            "fullscreen": FULLSCREEN_JS,
+            "maximize": ZOOM_JS,
         }.get(verb, "")
         return body + "\n}"
 
@@ -124,8 +134,8 @@ def translate(expr):
         return t % "T.closeWindow();"
     if "window.fullscreen" in e:
         if 'mode = "maximized"' in e:
-            return t % "workspace.activeWindow = T; workspace.slotWindowMaximize();"
-        return t % "T.fullScreen = !T.fullScreen;"
+            return t % ZOOM_JS
+        return t % FULLSCREEN_JS
     if "window.move" in e:
         if "special:minimized" in e or "special:hidden" in e:
             return t % "T.minimized = true;"

@@ -240,6 +240,14 @@ function hookSpace(w) {
     }
 })();
 // Ctrl+Meta+F (macOS Ctrl+Cmd+F): into / out of a full-screen Space
+// No key of its own: the bar's Window > Zoom runs it (macshell-kwin-bridge). Plain maximize, never a Space.
+registerShortcut("MacShell zoom", "MacShell: Zoom window", "", function () {
+    const w = workspace.activeWindow;
+    if (!w || !w.maximizable || w.fullScreen) return;
+    const full = w.maximizeMode === 3;
+    spaceBusy = true;
+    try { w.setMaximize(!full, !full); } finally { spaceBusy = false; }
+});
 registerShortcut("MacShell fullscreen space", "MacShell: Enter / exit full screen (own desktop)", "Ctrl+Meta+F", function () {
     toggleSpace(workspace.activeWindow);
 });
