@@ -4664,6 +4664,14 @@ Scope {
             out.push(pinned[i]);
         }
         if (!found && item.entry) out.push(item.entry.id);
+        // never write the same app twice (a repeated click used to append another copy)
+        var uniq = [], have = {};
+        for (var u = 0; u < out.length; u++) {
+            var uk = pinId(out[u]).toLowerCase();
+            if (have[uk]) continue;
+            have[uk] = true; uniq.push(out[u]);
+        }
+        out = uniq;
         pinned = out;
         store.setText(JSON.stringify(out, null, 2));
         rebuild();
