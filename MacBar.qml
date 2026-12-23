@@ -10116,12 +10116,12 @@ Scope {
                 Item {
                     id: spot
                     z: 10
-                    width: 640
+                    width: 700          // macOS 26 proportions (was 640 with a 48 px pill)
                     readonly property var curPanel: ui.spMode === "apps" ? appsPanel : (ui.spMode === "clip" ? clipPanel : emojiPanel)
                     height: ui.spFull ? curPanel.height : (resPanel.visible ? resPanel.y + resPanel.height : spRow.height)
                     x: Math.round((spotRoot.width - width) / 2)
                     // the search pill sits a little above the vertical centre of the screen (0.4 of the height; 0.5 = dead centre); the Applications panel centres itself instead
-                    y: Math.round(spotRoot.height * 0.4 - (ui.spFull ? curPanel.height / 2 : 24))
+                    y: Math.round(spotRoot.height * 0.4 - (ui.spFull ? curPanel.height / 2 : 28))
                     Behavior on y { enabled: spot.vis > 0.99; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     // opens with a springy pop; dismiss: quick fade + shrink
                     property real vis: 0
@@ -10176,16 +10176,27 @@ Scope {
 
                         Item {
                             id: spPill
-                            width: spot.joined ? spot.width : spot.width - 5 * 60
+                            width: spot.joined ? spot.width : spot.width - 5 * 68
                             Behavior on width { NumberAnimation { duration: root.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic } }
-                            height: 48
-                            GGlass { anchors.fill: parent; gx: spg; cornerR: 24; thickness: 22; strengthMul: 1.0; shadowAmt: 0; flatInner: 1      // flatInner: no darker inner edge
+                            height: 56
+                            GGlass { anchors.fill: parent; gx: spg; cornerR: 28; thickness: 22; strengthMul: 1.0; shadowAmt: 0; flatInner: 1      // flatInner: no darker inner edge
                                      opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } } }
-                            MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 24; dark: root.panelDarkMode; tint: root.menuBorderColor
+                            MenuBorder { amount: 1; anchors.fill: parent; cornerR: 28; dark: root.panelDarkMode; tint: root.menuBorderColor
                                          opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } } }
+                            // macOS 26: a neutral glossy rim, brightest along the top edge
+                            Rectangle {
+                                anchors.fill: parent; radius: height / 2; color: "transparent"
+                                border.width: 1; border.color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.55)
+                                opacity: spot.joined ? 0 : 1; Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic } }
+                            }
+                            Rectangle {
+                                x: height / 2; width: parent.width - height; y: 0.5; height: parent.height; color: "transparent"
+                                Rectangle { width: parent.width; height: 1; color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.8) }
+                                opacity: spot.joined ? 0 : 1
+                            }
                             Glyph {
-                                x: 18; anchors.verticalCenter: parent.verticalCenter
-                                width: 18; height: 18
+                                x: 20; anchors.verticalCenter: parent.verticalCenter
+                                width: 22; height: 22
                                 kind: "search"; color: panelPal.fg2
                             }
                             // placeholder: blur-morphs between "Spotlight Search" and the hovered button's name
@@ -10199,19 +10210,19 @@ Scope {
                                 blurMax: 48
                                 text: ui.spHoverLabel !== "" ? ui.spHoverLabel : I18n.tr("Spotlight Search")
                                 color: panelPal.fg2
-                                font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 17
+                                font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 21
                                 elide: Text.ElideRight
                             }
                             TextInput {
                                 id: spInput
-                                x: 46
-                                width: parent.width - 46 - 44          // constant width: the field never changes size while typing
+                                x: 54
+                                width: parent.width - 54 - 48          // constant width: the field never changes size while typing
                                 anchors.verticalCenter: parent.verticalCenter
                                 clip: true
                                 color: panelPal.fg
                                 selectionColor: root.accent
                                 selectedTextColor: "white"
-                                font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 17
+                                font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 21
                                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
                                 onTextChanged: { if (!ui.spFull) { ui.spQuery = text; ui.spSel = 0; ui.armed = ""; if (/^(file|find)\s+/i.test(text)) { var fq0 = text.replace(/^(file|find)\s+/i, "").trim(); if (fq0 === "") root.loadRecents(); else root.updateFileSearch(fq0); } } }
                                 Keys.onPressed: event => ui.spKey(event)
@@ -10250,7 +10261,7 @@ Scope {
                                 required property var modelData
                                 required property int index
                                 t: pal; gx: spg
-                                d: 48
+                                d: 56
                                 matchMenuBorder: true
                                 // entrance when Spotlight opens: fade + scale 0.88 -> 1 + rise 4 px, 24 ms stagger (never blocks clicks / keys)
                                 property real inT: 1
@@ -10274,6 +10285,11 @@ Scope {
                                 bounce: true
                                 shadow: 0.18
                                 kind: modelData.k
+                                // macOS 26: the same neutral glossy rim as the search pill
+                                Rectangle {
+                                    z: 3; anchors.fill: parent; radius: width / 2; color: "transparent"
+                                    border.width: 1; border.color: root.panelDarkMode ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(1, 1, 1, 0.55)
+                                }
                                 on: modelData.id === "files" ? (ui.spMode === "home" && /^(file|find)\s/i.test(ui.spQuery)) : ui.spMode === modelData.id
                                 HoverHandler {
                                     id: btnHover
