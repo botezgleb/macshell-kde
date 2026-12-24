@@ -98,7 +98,7 @@ Item {
             source: mask
             blurEnabled: true; blurMax: 64; blur: 1
             colorization: 1; colorizationColor: "black"; brightness: -1
-            opacity: clock.glass ? 0.22 : 0.12
+            opacity: clock.glass ? 0.38 : 0.12
         }
         ShaderEffect {
             id: glassFx
@@ -114,8 +114,8 @@ Item {
             property vector2d srcOffset: Qt.vector2d(fp.x, fp.y)
             property real mode: clock.glass ? 1 : 0
             property real intensity: clock.glass ? clock.intensity : 0.55 + 0.4 * clock.intensity
-            property real refract: (6 + 4 * (1 - clock.intensity)) * clock.u
-            property real bevel: 4.5
+            property real refract_: 22 * clock.u            // the panels shift by 42 px, their rim is three times as wide
+            property real bevel: Math.max(5, clock.px * 0.0009 * Math.min(700, clock.weight) * 0.15)
             property color tint: clock.tint
             property vector2d lightDir: Qt.vector2d(clock.light.x, clock.light.y)
         }

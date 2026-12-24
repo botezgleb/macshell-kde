@@ -305,6 +305,22 @@ for ms, pd, key in ((["macshell", "brightness-up", "", ""], ["org_kde_powerdevil
     ka.setForeignShortcut(pd, dbus.Array([key], signature="i"))
 PY
     fi
+    # Super+Space back to what it was in Plasma: the next layout, and the keymap's own toggle
+    if [ -f "$ST/layout-keys" ]; then
+        python3 -I - <<'PY' && {
+import dbus
+ka = dbus.Interface(dbus.SessionBus().get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+kb = "KDE Keyboard Layout Switcher"
+for action, keys in ((["macshell", "layout-back", "", ""], []),
+                     ([kb, "Switch to Last-Used Keyboard Layout", "", ""], [0x1800004c]),
+                     ([kb, "Switch to Next Keyboard Layout", "", ""], [0x10000020])):
+    ka.setForeignShortcut(action, dbus.Array(keys, signature="i"))
+PY
+            kwriteconfig6 --file kxkbrc --group Layout --key Options "$(head -n1 "$ST/layout-keys")"
+            dbus-send --session --type=signal /Layouts org.kde.keyboard.reloadConfig
+            rm -f "$ST/layout-keys"
+        }
+    fi
     [ -f "$MARK" ] || exit 0
     if [ -s "$ST/klassyrc.saved" ]; then cp -f "$ST/klassyrc.saved" "$HOME/.config/klassy/klassyrc"; fi
     get() { sed -n "s/^$1=//p" "$ST/kwin.saved"; }

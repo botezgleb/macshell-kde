@@ -398,6 +398,8 @@ ShellRoot {
         function onKdeEvent(name, value) {
             if (name === "spotlight") macBar.search();
             else if (name === "apps") macBar.spotOpen("apps");
+            else if (name === "kblayout") macBar.kbShortcut(Number(value));
+            else if (name === "kbindex") macBar.kbReported(Number(value));
             else if (name === "brightness") macBar.showOsd("brightness", Number(value) / 100);
             else if (name === "switcher") macBar.kdeSwitcher(value);
         }

@@ -3055,10 +3055,55 @@ Scope {
         var n = kbLayouts.length;
         if (n < 2) return;
         i = ((i % n) + n) % n;
+        if (!kbHold && i !== kbIndex) kbRecent = [i].concat(kbOrder().filter(function (x) { return x !== i; }));
         kbIndex = i; keyboardLayout = kbLayouts[i].code.substring(0, 2).toUpperCase();    // show it right away, the event confirms it
         Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", String(i)]);
         kbEventRefresh.restart();
     }
+    // ── Super+Space as in GNOME ── a tap goes back to the layout used before; Super held down shows the list, most recent first,
+    // and every further Space moves on in it (Shift: backwards); letting go of Super keeps the choice.
+    // The tap itself is KWin's own "last used layout" (so it works at once, and on the lock screen); this follows it.
+    property var kbRecent: []           // layout indexes, most recently used first
+    property var kbCand: []             // that order, frozen while Super is held
+    property int kbSel: 0
+    property bool kbHold: false         // Super is still down after Super+Space
+    property bool kbOpen: false         // the list is on screen
+    readonly property bool metaHeld: metaKey.item ? metaKey.item.held : false
+    Loader { id: metaKey; active: root.onKde; source: "MetaKey.qml" }
+    onMetaHeldChanged: if (!metaHeld && kbHold) kbCommit()
+    function kbOrder() {
+        var out = [kbIndex], i;
+        for (i = 0; i < kbRecent.length; i++) if (kbRecent[i] < kbLayouts.length && out.indexOf(kbRecent[i]) < 0) out.push(kbRecent[i]);
+        for (i = 0; i < kbLayouts.length; i++) if (out.indexOf(i) < 0) out.push(i);
+        return out;
+    }
+    function kbShortcut(dir) {
+        if (kbLayouts.length < 2) return;
+        if (!kbHold) { kbCand = kbBefore.length === kbLayouts.length ? kbBefore : kbOrder(); kbSel = 0; kbHold = true; kbPopTimer.restart(); }
+        else kbOpen = true;
+        kbSel = ((kbSel + dir) % kbCand.length + kbCand.length) % kbCand.length;
+        switchKeyboardLayout(kbCand[kbSel]);
+    }
+    // KWin's report of the layout may come before that of the key: remember the order from before it for a moment
+    property var kbBefore: []
+    Timer { id: kbBeforeTimer; interval: 150; onTriggered: root.kbBefore = [] }
+    function kbReported(i) {
+        if (i < 0 || i >= kbLayouts.length) return;
+        if (kbHold) { if (i !== kbCand[kbSel]) kbFix.restart(); return; }
+        if (i === kbIndex) return;
+        kbBefore = kbOrder(); kbBeforeTimer.restart();
+        kbRecent = [i].concat(kbBefore.filter(function (x) { return x !== i; }));
+        kbSetActive("", i);
+    }
+    Timer { id: kbFix; interval: 40; onTriggered: if (root.kbHold) root.switchKeyboardLayout(root.kbCand[root.kbSel]) }
+    Timer { id: kbPopTimer; interval: 150; onTriggered: { if (root.metaHeld) root.kbOpen = true; else root.kbCommit(); } }
+    function kbCommit() {
+        kbPopTimer.stop(); kbBefore = [];
+        var i = kbCand[kbSel];
+        kbRecent = [i].concat(kbCand.filter(function (x) { return x !== i; }));
+        kbHold = false; kbOpen = false;
+    }
+    function kbBadge(code) { code = String(code).substring(0, 2).toUpperCase(); return code === "RU" ? "РУ" : code; }
     function cycleKeyboardLayout(step) { switchKeyboardLayout(kbIndex + (step === undefined ? 1 : step)); }
     Connections {
         target: Hyprland
@@ -3366,6 +3411,8 @@ Scope {
         function pop(name: string, x: int): void { root.popRequest(name, x); }
         // open the submenu of the n-th entry of the open menu, as resting the pointer on it does; in the Wi-Fi and sound menus: fold the rest out
         function sub(n: int): void { root.subRequest(n); }
+        // show the list of keyboard layouts that holding Super+Space brings up (switches nothing)
+        function layouts(show: bool): void { root.kbCand = root.kbOrder(); root.kbSel = 1; root.kbOpen = show; }
         // full-screen Space: slide the menu bar + title strip in (true) / out (false), as resting the pointer at the top does
         function fs(show: bool): void { root.fsRequest(show); }
     }
@@ -6498,7 +6545,7 @@ Scope {
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: 12 - baselineOffset      // the 8 px capitals exactly in the middle (centring the line box puts them too high)
-                                    text: root.keyboardLayout === "RU" ? "РУ" : root.keyboardLayout     // in Cyrillic, as macOS writes it
+                                    text: root.kbBadge(root.keyboardLayout)     // in Cyrillic, as macOS writes it
                                     color: bpal.dark ? "#1D1D1F" : "#FFFFFF"
                                     font.family: root.fontForWeight(Font.DemiBold, bpal.fam); font.pixelSize: 11; font.weight: Font.DemiBold
                                 }
@@ -10163,7 +10210,7 @@ Scope {
             property var kdeBlur: []
             BackgroundEffect.blurRegion: Region { regions: osdWin.kdeBlur }
             screen: perScreen.modelData
-            readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0)
+            readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0 || root.kbOpen || kbOsd.opacity > 0)
             visible: shown
             onShownChanged: root.popCount += (shown ? 1 : -1)     // keeps the window-geometry poller running while it is up
             anchors { left: true; right: true; top: true; bottom: true }
@@ -10184,7 +10231,80 @@ Scope {
                     active: root.liquidActive
                     sourceComponent: backdropComp
                     onLoaded: { item.hostShown = Qt.binding(function () { return osdWin.visible; });
-                                item.region = Qt.binding(function () { return Qt.rect(levelOsd.x - 96, levelOsd.y - 96, levelOsd.width + 192, levelOsd.height + 192); }); }
+                                item.region = Qt.binding(function () { var o = kbOsd.visible ? kbOsd : levelOsd; return Qt.rect(o.x - 96, o.y - 96, o.width + 192, o.height + 192); }); }
+                }
+
+                // the list of layouts while Super is held (Super+Space), as macOS shows its input sources
+                Item {
+                    id: kbOsd
+                    z: 1001
+                    readonly property real rowH: 40
+                    width: 264; height: root.kbCand.length * rowH + 16
+                    x: Math.round((osdRoot.width - width) / 2)
+                    y: Math.round(osdRoot.height * 0.42 - height / 2)
+                    visible: ui.toastScreen && opacity > 0
+                    opacity: root.kbOpen ? 1 : 0
+                    scale: root.kbOpen ? 1 : 0.95
+                    Behavior on opacity { NumberAnimation { duration: 130 } }
+                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: osdBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.effDark
+                        bx: kbOsd.x; by: kbOsd.y
+                        cornerR: 24
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.8 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                        rimTint: 1
+                        ringW: 1.4
+                        shadowAmt: 0
+                        flatInner: 1
+                    }
+                    MenuBorder { z: 2; anchors.fill: parent; cornerR: 24; dark: root.effDark; tint: root.menuBorderColor; outline: false }
+                    Rectangle {
+                        x: 8; y: 8 + root.kbSel * kbOsd.rowH
+                        width: parent.width - 16; height: kbOsd.rowH; radius: 16
+                        color: root.accent
+                        Behavior on y { enabled: kbOsd.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
+                    Repeater {
+                        model: root.kbCand
+                        Item {
+                            id: kbRow
+                            required property int modelData
+                            required property int index
+                            readonly property var lay: root.kbLayouts[modelData] || ({ code: "", name: "" })
+                            readonly property bool sel: index === root.kbSel
+                            x: 8; y: 8 + index * kbOsd.rowH
+                            width: kbOsd.width - 16; height: kbOsd.rowH
+                            Rectangle {
+                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                width: 28; height: 20; radius: 6
+                                color: kbRow.sel ? "white" : pal.fg
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.kbBadge(kbRow.lay.code)
+                                    color: kbRow.sel ? root.accent : (root.effDark ? "#1D1D1F" : "#FFFFFF")
+                                    font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold
+                                }
+                            }
+                            Text {
+                                x: 52; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - x - 12; elide: Text.ElideRight
+                                text: kbRow.lay.name
+                                color: kbRow.sel ? "white" : pal.fg
+                                font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                            }
+                        }
+                    }
                 }
 
                 Item {

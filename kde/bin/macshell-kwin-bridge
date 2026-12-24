@@ -866,6 +866,47 @@ def claim_brightness_keys(bus):
         log("could not take the brightness keys: %s" % e)
 
 
+# Super+Space as in GNOME: KWin's "last used layout" action gets the key (a tap switches between the last two, also on the lock
+# screen, which lets this action through); MacBar.qml adds the list while Super is held. The keymap's own toggle
+# (grp:win_space_toggle) has to go: it only cycles, and it turns the key into another one before KWin's shortcuts see it.
+# `macshell-kde-look restore` puts both back in Plasma.
+KB = "KDE Keyboard Layout Switcher"
+KB_LAST = [KB, "Switch to Last-Used Keyboard Layout", KB, "Switch to Last-Used Keyboard Layout"]
+KB_NEXT = [KB, "Switch to Next Keyboard Layout", KB, "Switch to Next Keyboard Layout"]
+KB_BACK = ["macshell", "layout-back", "MacShell", "Previous keyboard layout in the list"]
+META_SPACE, META_SHIFT_SPACE, META_ALT_L = 0x10000020, 0x12000020, 0x1800004c
+
+
+def claim_layout_keys(bus):
+    try:
+        opts = subprocess.run(["kreadconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", "Options"],
+                              capture_output=True, text=True).stdout.strip()
+        st = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "macshell-kde")
+        os.makedirs(st, exist_ok=True)
+        saved = os.path.join(st, "layout-keys")
+        toggle = "grp:win_space_toggle"
+        if toggle in opts.split(",") or not os.path.exists(saved):
+            with open(saved, "w") as f:
+                f.write(opts + "\n")
+        if toggle in opts.split(","):
+            rest = ",".join(o for o in opts.split(",") if o != toggle)
+            subprocess.run(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", "Options", rest], check=False)
+            subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], check=False)
+        ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+        ka.setForeignShortcut(KB_NEXT, dbus.Array([], signature="i"))
+        ka.setForeignShortcut(KB_LAST, dbus.Array([META_SPACE, META_ALT_L], signature="i"))
+        ka.doRegister(KB_BACK)
+        ka.setShortcut(KB_BACK, dbus.Array([META_SHIFT_SPACE], signature="i"), dbus.UInt32(4))
+        for path, name, step in (("/component/KDE_Keyboard_Layout_Switcher", KB_LAST[1], 1), ("/component/macshell", KB_BACK[1], -1)):
+            bus.add_signal_receiver(lambda comp, n, ts, name=name, step=step: emit("kblayout", step) if n == name else None,
+                                    signal_name="globalShortcutPressed", dbus_interface="org.kde.kglobalaccel.Component", path=path)
+        bus.add_signal_receiver(lambda i: emit("kbindex", int(i)), signal_name="layoutChanged",
+                                dbus_interface="org.kde.KeyboardLayouts", path="/Layouts")
+        log("Super+Space -> last used layout / list")
+    except (dbus.DBusException, OSError) as e:
+        log("could not take Super+Space: %s" % e)
+
+
 def take_name(bus, name):
     """Own `name` only if nobody else does (never push the real plasmashell / krunner aside)."""
     r = bus.request_name(name, dbus.bus.NAME_FLAG_DO_NOT_QUEUE)
@@ -881,6 +922,7 @@ def install_standins(bus):
         claim_meta_key(bus)
         claim_appmenu(bus)
         claim_brightness_keys(bus)
+        claim_layout_keys(bus)
     if take_name(bus, "org.kde.krunner"):
         keep.append(KRunnerStandIn(bus, "/org/kde/krunner"))
         keep.append(KRunnerApp(bus, "/App"))
