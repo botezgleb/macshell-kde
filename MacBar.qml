@@ -10234,75 +10234,95 @@ Scope {
                                 item.region = Qt.binding(function () { var o = kbOsd.visible ? kbOsd : levelOsd; return Qt.rect(o.x - 96, o.y - 96, o.width + 192, o.height + 192); }); }
                 }
 
-                // the list of layouts while Super is held (Super+Space), as macOS shows its input sources
+                // the layouts while Super is held (Super+Space): the same glass panel as the Alt+Tab switcher (swPanel), with the
+                // layouts' letters for icons and the name of the chosen one under its cell
                 Item {
                     id: kbOsd
                     z: 1001
-                    readonly property real rowH: 40
-                    width: 264; height: root.kbCand.length * rowH + 16
+                    readonly property int n: root.kbCand.length
+                    readonly property real cw: 112
+                    readonly property real pad: 18
+                    readonly property real nameH: 26
+                    width: n * cw + 2 * pad
+                    height: pad + cw + nameH + pad - 6
                     x: Math.round((osdRoot.width - width) / 2)
                     y: Math.round(osdRoot.height * 0.42 - height / 2)
-                    visible: ui.toastScreen && opacity > 0
-                    opacity: root.kbOpen ? 1 : 0
-                    scale: root.kbOpen ? 1 : 0.95
-                    Behavior on opacity { NumberAnimation { duration: 130 } }
-                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    readonly property bool shown: root.kbOpen && ui.toastScreen
+                    readonly property string style: root.switcherStyle
+                    opacity: shown ? 1 : 0
+                    visible: opacity > 0
+                    scale: shown ? 1 : 0.92
+                    Behavior on opacity { NumberAnimation { duration: kbOsd.shown ? 220 : 160; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: kbOsd.shown ? 420 : 200; easing.type: Easing.OutQuint } }
+                    property real soft: shown ? 0 : 1
+                    Behavior on soft { NumberAnimation { duration: kbOsd.shown ? 300 : 160; easing.type: Easing.OutCubic } }
+                    layer.enabled: soft > 0.01
+                    layer.effect: MultiEffect { blurEnabled: true; blurMax: 32; blur: kbOsd.soft * 0.8; autoPaddingEnabled: true }
                     LGlass {
                         anchors.fill: parent
+                        visible: kbOsd.style !== "opaque"
                         backdrop: osdBackdrop.item
                         shaderUrl: root.glassShaderUrl
                         liquid: root.liquidActive
                         dark: root.effDark
                         bx: kbOsd.x; by: kbOsd.y
-                        cornerR: 24
-                        tint: root.glassOpacity
-                        thickness: 22
-                        strength: 0.8 * root.glassLiquid
-                        rim: root.glassRim
+                        cornerR: 40
+                        shadowAmt: 0
+                        tint: kbOsd.style === "frosted" ? Math.max(0.5, root.glassOpacity) : 0.10
+                        thickness: kbOsd.style === "frosted" ? 6 : 28
+                        strength: kbOsd.style === "frosted" ? 0.0 : 0.9 * root.glassLiquid
+                        rim: kbOsd.style === "frosted" ? 0.15 : Math.max(0.7, root.glassRim)
                         grain: root.glassGrain
-                        blur: root.glassBlur
+                        blur: kbOsd.style === "frosted" ? 30 : 4
                         debug: root.glassDebug
                         onShaderError: root.glassState = "failed"
                         rimTint: 1
                         ringW: 1.4
-                        shadowAmt: 0
-                        flatInner: 1
                     }
-                    MenuBorder { z: 2; anchors.fill: parent; cornerR: 24; dark: root.effDark; tint: root.menuBorderColor; outline: false }
+                    MenuBorder { z: 2; anchors.fill: parent; visible: kbOsd.style !== "opaque"; cornerR: 40; dark: root.effDark; tint: root.menuBorderColor }
                     Rectangle {
-                        x: 8; y: 8 + root.kbSel * kbOsd.rowH
-                        width: parent.width - 16; height: kbOsd.rowH; radius: 16
-                        color: root.accent
-                        Behavior on y { enabled: kbOsd.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        anchors.fill: parent
+                        visible: kbOsd.style === "opaque"
+                        radius: 40
+                        color: root.effDark ? "#232325" : "#F2F2F5"
+                        border.width: 1; border.color: root.effDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
+                    }
+                    Rectangle {
+                        x: kbOsd.pad + root.kbSel * kbOsd.cw; y: kbOsd.pad
+                        width: kbOsd.cw; height: kbOsd.cw; radius: 28
+                        color: Qt.rgba(1, 1, 1, root.darkMode ? 0.16 : 0.30)
+                        border.width: 1.5
+                        border.color: Qt.rgba(1, 1, 1, root.darkMode ? 0.30 : 0.55)
+                        Behavior on x { enabled: kbOsd.opacity > 0.3; NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
                     }
                     Repeater {
                         model: root.kbCand
-                        Item {
-                            id: kbRow
+                        Text {
                             required property int modelData
                             required property int index
-                            readonly property var lay: root.kbLayouts[modelData] || ({ code: "", name: "" })
-                            readonly property bool sel: index === root.kbSel
-                            x: 8; y: 8 + index * kbOsd.rowH
-                            width: kbOsd.width - 16; height: kbOsd.rowH
-                            Rectangle {
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
-                                width: 28; height: 20; radius: 6
-                                color: kbRow.sel ? "white" : pal.fg
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: root.kbBadge(kbRow.lay.code)
-                                    color: kbRow.sel ? root.accent : (root.effDark ? "#1D1D1F" : "#FFFFFF")
-                                    font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold
-                                }
-                            }
-                            Text {
-                                x: 52; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - x - 12; elide: Text.ElideRight
-                                text: kbRow.lay.name
-                                color: kbRow.sel ? "white" : pal.fg
-                                font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium
-                            }
+                            x: kbOsd.pad + index * kbOsd.cw; y: kbOsd.pad
+                            width: kbOsd.cw; height: kbOsd.cw
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            text: root.kbLayouts[modelData] ? root.kbBadge(root.kbLayouts[modelData].code) : ""
+                            color: kbOsd.style === "opaque" ? (root.effDark ? "white" : "#1D1D1F") : pal.fg
+                            font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 42; font.weight: Font.DemiBold
+                        }
+                    }
+                    Item {
+                        id: kbNameBox
+                        width: 220; height: kbName.implicitHeight
+                        x: kbOsd.pad + root.kbSel * kbOsd.cw + kbOsd.cw / 2 - width / 2
+                        y: kbOsd.pad + kbOsd.cw + 4
+                        Behavior on x { enabled: kbOsd.opacity > 0.3; NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+                        MorphText {
+                            id: kbName
+                            width: parent.width
+                            text: { var l = root.kbLayouts[root.kbCand[root.kbSel]]; return l ? l.name : ""; }
+                            color: kbOsd.style === "opaque" ? (root.effDark ? "white" : "#1D1D1F") : pal.fg
+                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium
+                            horizontalAlignment: Text.AlignHCenter
+                            animateWidth: false
+                            duration: 320
                         }
                     }
                 }
