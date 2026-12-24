@@ -316,8 +316,7 @@ for action, keys in ((["macshell", "layout-back", "", ""], []),
                      ([kb, "Switch to Next Keyboard Layout", "", ""], [0x10000020])):
     ka.setForeignShortcut(action, dbus.Array(keys, signature="i"))
 PY
-            kwriteconfig6 --file kxkbrc --group Layout --key Options "$(head -n1 "$ST/layout-keys")"
-            dbus-send --session --type=signal /Layouts org.kde.keyboard.reloadConfig
+            kwriteconfig6 --notify --file kxkbrc --group Layout --key Options "$(head -n1 "$ST/layout-keys")"
             rm -f "$ST/layout-keys"
         }
     fi

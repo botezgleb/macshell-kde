@@ -890,8 +890,8 @@ def claim_layout_keys(bus):
                 f.write(opts + "\n")
         if toggle in opts.split(","):
             rest = ",".join(o for o in opts.split(",") if o != toggle)
-            subprocess.run(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", "Options", rest], check=False)
-            subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"], check=False)
+            # --notify: KWin watches the file through KConfig's change signal and rebuilds the keymap only then
+            subprocess.run(["kwriteconfig6", "--notify", "--file", "kxkbrc", "--group", "Layout", "--key", "Options", rest], check=False)
         ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
         ka.setForeignShortcut(KB_NEXT, dbus.Array([], signature="i"))
         ka.setForeignShortcut(KB_LAST, dbus.Array([META_SPACE, META_ALT_L], signature="i"))
